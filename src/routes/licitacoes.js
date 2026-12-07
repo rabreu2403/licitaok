@@ -8,6 +8,7 @@ const plataformas = require('../plataformas');
 const perfil = require('../perfil');
 const aderencia = require('../aderencia');
 const usuarioCnpjs = require('../usuarioCnpjs');
+const statusHistorico = require('../status-historico');
 
 const router = express.Router();
 const POR_PAGINA = 25;
@@ -178,11 +179,12 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const parecerIA = require('../parecer');
     const parecer = await parecerIA.obter(req.user.company_id, id); // sem acompanhar, só existe se a Agente Alana analisou
     const AL = require('../arquivos-licitacao');
+    const historicoStatus = fav ? await statusHistorico.listar(req.user.company_id, id) : [];
     const arquivos = fav ? await AL.listar(id) : [];
     const arqSit = fav ? await AL.situacao(id) : null;
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
-    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), arquivos, arqSit, mostrarAderencia });
+    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia });
   } catch (e) { next(e); }
 });
 
@@ -271,7 +273,8 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
     const back = req.get('referer');
     const voltar = () => res.redirect(back && new URL(back, 'http://x').pathname.startsWith('/') ? back : `/licitacoes/${id}`);
     if (req.body.acao === 'deixar') {
-      await db.query('DELETE FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
+      const { rows: [saiu] } = await db.query('DELETE FROM favoritos WHERE company_id=$1 AND licitacao_id=$2 RETURNING status', [req.user.company_id, id]);
+      if (saiu) await statusHistorico.registrar(db, req.user.company_id, id, req.user, saiu.status, 'deixou_de_acompanhar');
       return voltar();
     }
     if (!(await usuarioCnpjs.pode(req.user.company_id, req.user.id, req.body.cnpj_id))) {
@@ -288,6 +291,7 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
       `INSERT INTO favoritos (company_id, licitacao_id, created_by, gerente_id, cnpj_id, apelido) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (company_id, licitacao_id) DO NOTHING`,
       [req.user.company_id, id, req.user.id, req.user.gerente_bid ? req.user.id : null, Number(req.body.cnpj_id), apelido]);
+    if (rowCount) await statusHistorico.registrar(db, req.user.company_id, id, req.user, null, 'em_analise', 'começou a acompanhar');
     // Licitação acompanhada ganha o parecer de IA do edital (em segundo plano).
     const parecerIA = require('../parecer');
     // ...e o Edital e o Termo de Referência são baixados e guardados na hora (o parecer também os guarda).
@@ -349,9 +353,14 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
               (SELECT count(*) FILTER (WHERE e.status = 'concluida') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS feitas,
               (SELECT nullif(count(*) FILTER (WHERE e.status <> 'nao_aplica'), 0) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS total_etapas,
               (SELECT min(e.etapa) FILTER (WHERE e.status = 'andamento') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS etapa_andamento,
-              (SELECT min(e.etapa) FILTER (WHERE e.status = 'pendente') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS etapa_pendente
+              (SELECT min(e.etapa) FILTER (WHERE e.status = 'pendente') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS etapa_pendente,
+              sh.criado_em AS status_em, sh.quem AS status_por
          FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id LEFT JOIN users u ON u.id = f.created_by
          LEFT JOIN empresa_cnpjs ec ON ec.id = f.cnpj_id
+         LEFT JOIN LATERAL (SELECT h.criado_em, coalesce(hu.name, h.user_nome) AS quem FROM favoritos_status_historico h
+                              LEFT JOIN users hu ON hu.id = h.user_id
+                             WHERE h.company_id = f.company_id AND h.licitacao_id = f.licitacao_id AND h.para = f.status
+                             ORDER BY h.criado_em DESC, h.id DESC LIMIT 1) sh ON true
         WHERE f.company_id = $1 ${status ? 'AND f.status = $2' : `AND f.status NOT IN ('ganhou','perdeu','descartada')`}
         ORDER BY l.data_encerramento ASC NULLS LAST`, values);
     const { etapaAtual } = require('../processo');
@@ -403,8 +412,13 @@ router.get('/favoritos/whatsapp', requireLogin, async (req, res, next) => {
 router.post('/favoritos/:id', requireLogin, async (req, res, next) => {
   try {
     const status = STATUS[req.body.status] ? req.body.status : 'em_analise';
-    await db.query('UPDATE favoritos SET status=$3, notas=$4, updated_at=now() WHERE company_id=$1 AND licitacao_id=$2',
+    // Lê a situação anterior e grava na mesma instrução, para o histórico saber de qual para qual mudou.
+    const { rows: [ant] } = await db.query(
+      `UPDATE favoritos f SET status=$3, notas=$4, updated_at=now()
+         FROM (SELECT status FROM favoritos WHERE company_id=$1 AND licitacao_id=$2 FOR UPDATE) a
+        WHERE f.company_id=$1 AND f.licitacao_id=$2 RETURNING a.status AS antes`,
       [req.user.company_id, Number(req.params.id), status, String(req.body.notas || '').slice(0, 5000)]);
+    if (ant) await statusHistorico.registrar(db, req.user.company_id, Number(req.params.id), req.user, ant.antes, status);
     // Resultado do pregão: o Agente Jurídico prepara as contrarrazões preventivas quando vencemos.
     if (status === 'ganhou') require('../agente-juridico').aoResultado(req.user.company_id, Number(req.params.id), status).catch((e) => console.error('[juridico]', e.message));
     flash(req, 'ok', status === 'perdeu' ? 'Acompanhamento atualizado. Para recorrer, peça a minuta ao Agente Jurídico (Time de Licitação).' : 'Acompanhamento atualizado.');

@@ -37,6 +37,7 @@
     </p>
     <div class="progresso"><div style="width: <%= it.pct || 0 %>%"></div></div>
     <p class="muted"><small><a href="/processos/<%= it.id %>">Fluxo: <%= it.feitas || 0 %> de <%= it.total_etapas || 7 %> etapas concluídas</a> · por <%= it.autor || '—' %> · atualizado em <%= dataHora(it.updated_at) %></small></p>
+    <% if (it.status !== 'em_analise' && it.status_em) { %><p class="muted"><small><a href="/licitacoes/<%= it.id %>#historico-status">Situação "<%= STATUS[it.status] %>"</a> definida por <%= it.status_por || 'autor não registrado' %> em <%= dataHora(it.status_em) %></small></p><% } %>
   </article>
 <% } %>
 <%- include('partials/footer') %>
