@@ -157,6 +157,16 @@
     <label>Anotações <textarea name="notas" rows="4"><%= fav.notas || '' %></textarea></label>
     <button class="btn">Salvar</button>
   </form>
+  <% if (historicoStatus.length) { const nomeSit = (k) => k === 'deixou_de_acompanhar' ? 'Deixou de acompanhar' : (STATUS[k] || k); %>
+  <details class="historico-status" id="historico-status"><summary class="link">Histórico da situação (<%= historicoStatus.length %>)</summary>
+    <ul class="historico-status-lista">
+      <% for (const h of historicoStatus) { %>
+      <li><strong><%= h.de ? nomeSit(h.de) + ' → ' + nomeSit(h.para) : (h.detalhe === 'começou a acompanhar' ? 'Começou a acompanhar (' + nomeSit(h.para) + ')' : nomeSit(h.para)) %></strong><br>
+        <small class="muted">por <%= h.quem || 'autor não registrado' %> em <%= dataHora(h.criado_em) %><%= h.detalhe && h.detalhe !== 'começou a acompanhar' ? ' · ' + h.detalhe : '' %></small></li>
+      <% } %>
+    </ul>
+  </details>
+  <% } %>
 </section>
 <% } %>
 </aside>

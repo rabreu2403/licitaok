@@ -536,6 +536,19 @@ CREATE TABLE IF NOT EXISTS perfil_historico (
   criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS perfil_historico_secao ON perfil_historico (company_id, secao, criado_em DESC);
+-- Histórico da situação dos editais acompanhados (Em análise, Vai participar... Descartada): quem e quando.
+CREATE TABLE IF NOT EXISTS favoritos_status_historico (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL,         -- sem FK: o histórico fica mesmo se o edital deixar de ser acompanhado
+  de            TEXT,                    -- situação anterior (NULL = começou a acompanhar ou registro antigo)
+  para          TEXT NOT NULL,
+  detalhe       TEXT,
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  user_nome     TEXT,                    -- nome no momento da alteração (vale se o usuário for excluído)
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS favoritos_status_historico_lic ON favoritos_status_historico (company_id, licitacao_id, criado_em DESC);
 -- Assistente de IA do perfil: conversas (mensagens no formato da API da Anthropic) e sugestões de ajuste.
 -- O assistente nunca muda o perfil sozinho: cada mudança é uma sugestão que o usuário aceita ou recusa.
 CREATE TABLE IF NOT EXISTS assistente_conversas (
