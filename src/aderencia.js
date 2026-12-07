@@ -590,7 +590,18 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
     if (!query) continue;
     let cursor = desde;
     let maxVisto = desde;
+    // O cálculo leva minutos e o perfil foi lido no início: se o usuário marcar um edital como "sem relevância"
+    // ou excluir palavras nesse meio-tempo, o resto do cálculo passa a usar o perfil novo (senão editais
+    // parecidos voltavam com a nota antiga, inclusive no processo de coleta).
+    let marca = await marcaAprendizado(p);
     for (;;) {
+      const agora = await marcaAprendizado(p);
+      if (agora !== marca) {
+        const novo = (await carregarPerfis(p.companyId)).find((x) => x.cnpjId === p.cnpjId);
+        if (novo) { await marcarGenericas([novo]); p.perfil = novo.perfil; }
+        marca = agora;
+        log(`[aderencia] aprendizado novo no CNPJ ${p.cnpjId}: perfil recarregado no meio do cálculo`);
+      }
       const { rows } = await db.query(
         `SELECT l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, l.updated_at,
                 o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
@@ -612,10 +623,48 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
     }
     // Registra até onde já calculou (também quando não havia nada novo).
     const { rows: [m] } = await db.query('SELECT greatest($1::timestamptz, (SELECT max(updated_at) FROM licitacoes)) AS t', [maxVisto]);
-    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = $2, pontuado_assinatura = $3 WHERE id = $1', [p.cnpjId, m.t || maxVisto, ass]);
+    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = $2, pontuado_assinatura = $3 WHERE id = $1', [p.cnpjId, m.t || maxVisto, assinatura(p.perfil)]);
   }
   log(`[aderencia] ${total} notas calculadas`);
   return total;
+}
+
+// Retrato do que o usuário ensinou ao CNPJ (marcações "sem relevância" e palavras excluídas).
+async function marcaAprendizado(p) {
+  const { rows: [r] } = await db.query(
+    `SELECT (SELECT count(*) || '/' || coalesce(max(criado_em)::text, '') FROM irrelevantes WHERE cnpj_id = $1)
+            || '|' || coalesce((SELECT md5(array_to_string(palavras_excluir, '|')) FROM companies WHERE id = $2), '')
+            || '|' || coalesce((SELECT md5(array_to_string(palavras_excluir, '|') || '#' || array_to_string(termos_fracos, '|'))
+                                  FROM empresa_cnpjs WHERE id = $1), '') AS m`, [p.cnpjId, p.companyId]);
+  return r.m;
+}
+
+/**
+ * Reaplica na hora o perfil atual às notas JÁ gravadas da empresa (os editais que aparecem nas listas).
+ * Marcar um edital como "sem relevância" ou excluir palavras só pode baixar notas, então basta recalcular
+ * essas linhas (poucas centenas, leva segundos): os editais parecidos saem da lista antes de a tela recarregar,
+ * sem esperar o recálculo completo, que roda depois em segundo plano e pode demorar minutos.
+ * Retorna quantas notas mudaram.
+ */
+async function reaplicar(companyId) {
+  const perfis = await carregarPerfis(companyId);
+  await marcarGenericas(perfis);
+  const porCnpj = new Map(perfis.map((p) => [p.cnpjId, p]));
+  const { rows } = await db.query(
+    `SELECT a.cnpj_id, a.nota, a.motivo, a.verificar, l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf,
+            o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
+       FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
+      WHERE a.company_id = $1`, [companyId]);
+  let mudou = 0;
+  for (const r of rows) {
+    const p = porCnpj.get(r.cnpj_id);
+    if (!p) continue;
+    const nova = calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil);
+    if (nova.nota === Number(r.nota) && nova.motivo === r.motivo && !!nova.verificar === !!r.verificar) continue;
+    await gravar(db, r.id, r.cnpj_id, companyId, nova);
+    mudou++;
+  }
+  return mudou;
 }
 
 /**
@@ -663,4 +712,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

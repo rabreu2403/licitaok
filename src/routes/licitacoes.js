@@ -592,6 +592,8 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
     const ja = new Set((antes.palavras_excluir || []).map((y) => y.toLowerCase()));
     await historico.registrar(db, req.user.company_id, req.user, 'excluidas', [...new Set(excluir)].filter((x) => !ja.has(x))
       .map((item) => ({ acao: 'incluido', item, licitacaoId: id, detalhe: 'ao marcar edital como "sem relevância"' })));
+    // Editais parecidos (e com as palavras excluídas) saem da lista já: as notas gravadas são refeitas na hora.
+    try { await aderencia.reaplicar(req.user.company_id); } catch (e) { console.error('[aderencia] reaplicar', e.message); }
     // Recalcula as notas da empresa já com o aprendizado (em segundo plano).
     aderencia.pontuar({ companyId: req.user.company_id, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
     const partes = ['editais parecidos com este passam a ter nota 1'];
