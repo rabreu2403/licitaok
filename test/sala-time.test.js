@@ -149,3 +149,11 @@ test('banco: a sala consulta editais, propõe a ação e só muda a situação d
     if (chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = chave;
   }
 });
+
+test('ajuda (?): leva à Sala do Time, já com o edital quando a página é de um edital', async () => {
+  const VIEWS = path.join(__dirname, '..', 'views');
+  const r = (p) => ejs.renderFile(path.join(VIEWS, 'partials', 'footer.ejs'), { user: { name: 'R' }, path: p });
+  assert.match(await r('/licitacoes/42'), /href="\/time\/sala\?edital=42">💬 Perguntar ao Time de Licitação sobre este edital/);
+  assert.match(await r('/processos/7'), /href="\/time\/sala\?edital=7"/);
+  assert.match(await r('/favoritos'), /href="\/time\/sala">💬 Perguntar ao Time de Licitação</);
+});
