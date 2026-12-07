@@ -77,6 +77,7 @@ app.use(require('./routes/planos'));
 app.use(require('./routes/publico'));
 app.use(ajuda.router);
 app.use(assistenteRotas.router);
+app.use(require('./routes/sala')); // antes de /time/:codigo
 app.use(require('./routes/time'));
 
 app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' }));

@@ -121,7 +121,7 @@
     <% if (parecer.status === 'pronto' && parecer.conteudo) { %><span class="tag <%= cv[parecer.conteudo.veredito] %>"><%= VEREDITOS[parecer.conteudo.veredito] %></span> <%= parecer.conteudo.motivo_veredito %>
     <% } else if (parecer.status === 'gerando') { %><span class="tag warn">Lendo o edital…</span> fica pronto em 1 a 3 minutos.
     <% } else { %><span class="tag danger">Não gerado</span><% } %>
-    <a href="/time/alana/parecer/<%= l.id %>">Ver parecer completo</a></p>
+    <a href="/time/alana/parecer/<%= l.id %>">Ver parecer completo</a> · <a href="/time/sala?edital=<%= l.id %>">💬 Perguntar ao Time</a></p>
 </section>
 <% } %>
 <% if (fav) { %>
@@ -133,7 +133,7 @@
     <% } else if (parecer.status === 'gerando') { %><span class="tag warn">Lendo o edital…</span> fica pronto em 1 a 3 minutos.
     <% } else { %><span class="tag danger">Não gerado</span> <a href="/processos/<%= l.id %>#parecer">tentar de novo</a><% } %></p>
   <% } %>
-  <p><a href="/time/vinicius/documentos#edital-<%= l.id %>">Documentos de habilitação deste edital (Agente Vinicius)</a> · <a href="/time/juridico/nova/<%= l.id %>">Pedir minuta ao Agente Jurídico</a> <small class="muted">(impugnação, defesa, contrarrazões ou recurso)</small></p>
+  <p><a href="/time/vinicius/documentos#edital-<%= l.id %>">Documentos de habilitação deste edital (Agente Vinicius)</a> · <a href="/time/juridico/nova/<%= l.id %>">Pedir minuta ao Agente Jurídico</a> <small class="muted">(impugnação, defesa, contrarrazões ou recurso)</small> · <a href="/time/sala?edital=<%= l.id %>">💬 Perguntar ao Time</a></p>
   <p class="muted">Adicionado por <%= fav.autor || '—' %> em <%= dataHora(fav.created_at) %>. Visível para todos os usuários da empresa.</p>
   <p id="cnpj-acomp">CNPJ do acompanhamento: <% if (fav.cnpj_id) { %><strong><%= formatarCnpj(fav.cnpj_numero) %></strong><%= fav.cnpj_razao ? ' · ' + fav.cnpj_razao : '' %><% } else { %><span class="tag verificar">Nenhum CNPJ vinculado</span><% } %></p>
   <% const outros = meusCnpjs.filter((c) => c.id !== fav.cnpj_id); %>

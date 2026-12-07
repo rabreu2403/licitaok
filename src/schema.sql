@@ -1260,3 +1260,36 @@ CREATE TABLE IF NOT EXISTS agentes_chat (
   criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS agentes_chat_idx ON agentes_chat (company_id, codigo, user_id, id);
+
+-- Sala do Time (pedido do Roberto, 2026-12-07): uma conversa por pessoa com o time inteiro. O Gerente do Bid
+-- recebe e passa a palavra ao agente certo; `agente` = quem respondeu (codigo do agente).
+CREATE TABLE IF NOT EXISTS sala_time (
+  id          SERIAL PRIMARY KEY,
+  company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL, -- NULL = conversa limpa pela pessoa
+  papel       TEXT NOT NULL CHECK (papel IN ('pessoa', 'agente')),
+  agente      TEXT,
+  texto       TEXT NOT NULL,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sala_time_idx ON sala_time (company_id, user_id, id);
+
+-- Ações pedidas na Sala do Time: a IA só propõe; a pessoa confirma (ou cancela) e a ação roda em nome dela.
+CREATE TABLE IF NOT EXISTS sala_time_acoes (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  mensagem_id   INTEGER REFERENCES sala_time(id) ON DELETE SET NULL,
+  agente        TEXT NOT NULL,
+  tipo          TEXT NOT NULL,
+  licitacao_id  BIGINT REFERENCES licitacoes(id) ON DELETE CASCADE,
+  parametros    JSONB NOT NULL DEFAULT '{}',
+  resumo        TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'feita', 'cancelada', 'erro')),
+  resultado     TEXT,
+  link          TEXT,
+  decidido_por  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decidido_em   TIMESTAMPTZ,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sala_time_acoes_idx ON sala_time_acoes (company_id, user_id, status);
