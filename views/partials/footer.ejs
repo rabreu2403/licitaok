@@ -4,6 +4,7 @@
   <summary title="Ajuda: dúvidas, sugestões e erros" aria-label="Ajuda">?<% const nAj = (locals.ajudaNovas || 0) + (locals.suporteNovas || 0); if (nAj) { %><span class="badge"><%= nAj %></span><% } %></summary>
   <div class="ajuda-menu">
     <strong>Como podemos ajudar?</strong>
+    <% const edAj = /^\/(?:licitacoes|processos)\/(\d+)/.exec(path || ''); %><a href="/time/sala<%= edAj ? '?edital=' + edAj[1] : '' %>">💬 Perguntar ao Time de Licitação<%= edAj ? ' sobre este edital' : '' %></a>
     <a href="/ajuda/novo?tipo=duvida&pagina=<%= encodeURIComponent(path) %>">❓ Tirar uma dúvida</a>
     <a href="/ajuda/novo?tipo=sugestao&pagina=<%= encodeURIComponent(path) %>">💡 Sugerir uma funcionalidade</a>
     <a href="/ajuda/novo?tipo=erro&pagina=<%= encodeURIComponent(path) %>">🐞 Reportar um erro</a>
