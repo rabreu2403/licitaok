@@ -778,3 +778,42 @@ span.ag-chave { cursor: default; }
 .historico-status { margin-top: 1rem; }
 .historico-status-lista { list-style: none; padding: 0; margin: .5rem 0 0; }
 .historico-status-lista li { padding: .45rem 0; border-top: 1px solid rgba(0,0,0,.08); }
+
+/* Sala do Time (2026-12-07): conversa com todos os agentes, ações com Confirmar/Cancelar. */
+.sala-convite { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; background: var(--pri); color: #fff; border-radius: var(--raio); padding: .9rem 1.1rem; margin: 0 0 1rem; text-decoration: none; }
+.sala-convite b { color: var(--lima); font-size: 1.05rem; }
+.sala-convite span { opacity: .9; font-size: .92rem; }
+.sala-convite:hover { background: var(--pri-escuro); }
+.sala-time { display: flex; flex-wrap: wrap; gap: .9rem; margin: .4rem 0 1rem; }
+.sala-ag { display: flex; flex-direction: column; align-items: center; gap: .3rem; font-size: .8rem; }
+.sala-ag .av-wrap, .sala-ag .av-pessoa, .sala-ag .ag-av { width: 44px; height: 44px; }
+.sala-ag .av-badge { width: 20px; height: 20px; } .sala-ag .av-badge svg { width: 12px; height: 12px; }
+.sala-ag.pausado { opacity: .55; }
+.sala { background: var(--card); border: 1px solid var(--borda); border-radius: var(--raio); padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .6rem; }
+.sala-topo { display: flex; justify-content: space-between; align-items: center; }
+.sala-msgs { display: flex; flex-direction: column; gap: .8rem; min-height: 260px; max-height: 62vh; overflow-y: auto; padding: .3rem .1rem; }
+.sala-linha { display: flex; gap: .6rem; align-items: flex-start; }
+.sala-linha.pessoa { justify-content: flex-end; }
+.sala-linha.pessoa .sala-bolha { background: var(--pri); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; max-width: 75%; }
+.sala-av .av-wrap, .sala-av .av-pessoa, .sala-av .ag-av { width: 38px; height: 38px; }
+.sala-av .av-badge { width: 18px; height: 18px; right: -5px; } .sala-av .av-badge svg { width: 11px; height: 11px; }
+.sala-corpo { max-width: min(78%, 760px); display: flex; flex-direction: column; gap: .4rem; }
+.sala-nome { font-size: .78rem; color: var(--muted); font-weight: 600; }
+.sala-bolha { padding: .6rem .85rem; border-radius: 14px; font-size: .92rem; line-height: 1.5; background: var(--creme2); border-bottom-left-radius: 4px; }
+.sala-bolha p { margin: 0 0 .45rem; } .sala-bolha p:last-child { margin-bottom: 0; }
+.sala-bolha ul { margin: .2rem 0 .45rem; padding-left: 1.2rem; }
+.sala-acao { border: 1px solid var(--borda); border-left: 4px solid #d6a21e; background: #fffaf0; border-radius: 10px; padding: .6rem .8rem; font-size: .9rem; }
+.sala-acao.feita { border-left-color: var(--verde); background: #f1f8f2; }
+.sala-acao.cancelada, .sala-acao.expirada { border-left-color: #b9b2a2; background: #f6f4ef; color: var(--muted); }
+.sala-acao.erro { border-left-color: #b8432a; background: #fbe9e4; }
+.sala-acao p { margin: 0 0 .35rem; }
+.sala-acao-resumo { font-weight: 600; }
+.sala-acao-botoes { display: flex; gap: .4rem; }
+.sala-aviso { align-self: center; font-size: .85rem; color: var(--muted); font-style: italic; }
+.sala-aviso.erro { color: #8a2b14; font-style: normal; }
+.sala-sugestoes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.sala-sugestoes .chip { border: 1px solid var(--borda); background: #fff; border-radius: 999px; padding: .3rem .75rem; font-size: .82rem; cursor: pointer; color: var(--txt); }
+.sala-sugestoes .chip:hover { border-color: var(--pri); }
+.sala-form { display: flex; gap: .5rem; align-items: flex-end; margin: 0; }
+.sala-form textarea { flex: 1; resize: vertical; }
+@media (max-width: 760px) { .sala-time { gap: .45rem; margin: .2rem 0 .7rem; } .sala-time small { display: none; } .sala-ag .av-wrap, .sala-ag .av-pessoa, .sala-ag .ag-av { width: 34px; height: 34px; } .sala-msgs { max-height: 70vh; } .sala-corpo { max-width: 86%; } .sala-linha.pessoa .sala-bolha { max-width: 88%; } .sala { padding: .8rem; } }
