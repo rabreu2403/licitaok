@@ -71,6 +71,9 @@ const ORDENS = {
 // Editais acompanhados (com processo aberto, exceto descartados) vêm sempre primeiro;
 // dentro de cada grupo vale a ordenação escolhida.
 const ACOMPANHADO_SQL = "(f.licitacao_id IS NOT NULL AND f.status <> 'descartada')";
+// Edital que já passou pelo Acompanhamento (inclusive descartado, ganho ou perdido) não volta para "A avaliar":
+// a empresa já decidiu sobre ele. Ele continua no Acompanhamento, na aba dos encerrados.
+const JA_DECIDIDO_SQL = '(f.licitacao_id IS NOT NULL)';
 function ordemComAcompanhados(ordem) {
   return `acompanhado DESC, ${ORDENS[ordem] || ORDENS.recentes}`;
 }
@@ -93,4 +96,4 @@ function modalidadesDoPerfilSql(companyParam, alias = 'l') {
     AND cardinality(cm.licitante_modalidades) > 0 AND NOT (${alias}.modalidade_id::text = ANY(cm.licitante_modalidades))))`;
 }
 
-module.exports = { MULTIPLOS, modalidadesDoPerfilSql, limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery };
+module.exports = { MULTIPLOS, modalidadesDoPerfilSql, limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, JA_DECIDIDO_SQL, ordemComAcompanhados, toQuery };

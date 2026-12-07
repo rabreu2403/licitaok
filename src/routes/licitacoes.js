@@ -2,7 +2,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireLogin, flash, ehPagina } = require('../middleware');
-const { limparParams, montarWhere, modalidadesDoPerfilSql, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
+const { limparParams, montarWhere, modalidadesDoPerfilSql, ORDENS, ACOMPANHADO_SQL, JA_DECIDIDO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
 const { MODALIDADES, UFS } = require('../sources/modalidades');
 const plataformas = require('../plataformas');
 const perfil = require('../perfil');
@@ -88,7 +88,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     values.push(req.user.company_id);
     const ci = values.length;
     const { rows: [cont] } = await db.query(
-      `SELECT count(*) FILTER (WHERE NOT ${ACOMPANHADO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMPANHADO_SQL})::int AS analise
+      `SELECT count(*) FILTER (WHERE NOT ${JA_DECIDIDO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMPANHADO_SQL})::int AS analise
          FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci} ${where}`, values);
     const total = cont[lista];
     // A tela padrão é exatamente a contagem do menu (número ao lado de "Licitações"): aproveita para atualizar o cache.
@@ -98,13 +98,13 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
                 coalesce(l.plataforma, '') AS plataforma, l.link_origem, l.informacao_complementar,
-                f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMPANHADO_SQL} AS acompanhado, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
+                f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMPANHADO_SQL} AS acompanhado, ${JA_DECIDIDO_SQL} AS decidido, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
                 o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
            LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
            ${where}) l
-        WHERE ${lista === 'analise' ? '' : 'NOT '}l.acompanhado
+        WHERE ${lista === 'analise' ? 'l.acompanhado' : 'NOT l.decidido'}
          ORDER BY ${ordemComAcompanhados(ordem)}
          LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`,
       values,
@@ -644,7 +644,7 @@ const novas = {
       values.push(companyId);
       const { rows: [r] } = await db.query(
         `SELECT count(*)::int AS n FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${values.length}
-          ${where} AND NOT ${ACOMPANHADO_SQL}`, values);
+          ${where} AND NOT ${JA_DECIDIDO_SQL}`, values);
       n = r.n;
     }
     this.guardar(companyId, n);
