@@ -782,7 +782,7 @@ span.ag-chave { cursor: default; }
 .historico-status-lista li { padding: .45rem 0; border-top: 1px solid rgba(0,0,0,.08); }
 
 /* Sala do Time (2026-12-07): conversa com todos os agentes, ações com Confirmar/Cancelar. */
-.sala-convite { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; background: var(--pri); color: #fff; border-radius: var(--raio); padding: .9rem 1.1rem; margin: 0 0 1rem; text-decoration: none; }
+.sala-convite { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; background: var(--fundo-marca); color: #fff; border-radius: var(--raio); padding: .9rem 1.1rem; margin: 0 0 1rem; text-decoration: none; }
 .sala-convite b { color: var(--lima); font-size: 1.05rem; }
 .sala-convite span { opacity: .9; font-size: .92rem; }
 .sala-convite:hover { background: var(--pri-escuro); }
@@ -796,7 +796,7 @@ span.ag-chave { cursor: default; }
 .sala-msgs { display: flex; flex-direction: column; gap: .8rem; min-height: 260px; max-height: 62vh; overflow-y: auto; padding: .3rem .1rem; }
 .sala-linha { display: flex; gap: .6rem; align-items: flex-start; }
 .sala-linha.pessoa { justify-content: flex-end; }
-.sala-linha.pessoa .sala-bolha { background: var(--pri); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; max-width: 75%; }
+.sala-linha.pessoa .sala-bolha { background: var(--fundo-marca); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; max-width: 75%; }
 .sala-av .av-wrap, .sala-av .av-pessoa, .sala-av .ag-av { width: 38px; height: 38px; }
 .sala-av .av-badge { width: 18px; height: 18px; right: -5px; } .sala-av .av-badge svg { width: 11px; height: 11px; }
 .sala-corpo { max-width: min(78%, 760px); display: flex; flex-direction: column; gap: .4rem; }
@@ -826,7 +826,7 @@ span.ag-chave { cursor: default; }
 .filtros .linha-busca .btn { border-radius: 999px; padding: .75rem 1.3rem; white-space: nowrap; }
 .filtros .mais-filtros::after { content: ' ⌄'; }
 .filtros .mais-filtros.on::after { content: ' ⌃'; }
-.filtros .qtd-filtros { display: inline-block; min-width: 1.3rem; padding: 0 .35rem; margin-left: .2rem; border-radius: 999px; background: var(--pri); color: #fff; font-size: .78rem; line-height: 1.3rem; text-align: center; }
+.filtros .qtd-filtros { display: inline-block; min-width: 1.3rem; padding: 0 .35rem; margin-left: .2rem; border-radius: 999px; background: var(--fundo-marca); color: #fff; font-size: .78rem; line-height: 1.3rem; text-align: center; }
 .filtros .filtros-extra { margin-top: .9rem; }
 @media (max-width: 600px) {
   .filtros .linha-busca { flex-wrap: wrap; }
@@ -850,7 +850,7 @@ span.ag-chave { cursor: default; }
 .lista-topo { display: flex; justify-content: space-between; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .lista-topo .abas { margin: 0; }
 .lista-topo .abas .qtd { display: inline-block; min-width: 1.5em; padding: 0 .45em; margin-left: .35rem; border-radius: 999px; background: var(--creme2); font-size: .8rem; text-align: center; }
-.lista-topo .abas a.on .qtd { background: var(--lima); color: var(--pri); }
+.lista-topo .abas a.on .qtd { background: var(--lima); color: var(--sobre-lima); }
 .lista-topo .atualizado { font-size: .8rem; }
 @media (max-width: 600px) {
   .pagina-topo h1 { font-size: 2rem; }

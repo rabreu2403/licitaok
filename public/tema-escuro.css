@@ -131,7 +131,7 @@
 [data-tema="escuro"] .plano.atual { background: #17271f; }
 [data-tema="escuro"] .dlg-historico { background: var(--card); color: var(--txt); }
 [data-tema="escuro"] .dlg-historico .fechar { color: var(--txt); }
-[data-tema="escuro"] .ass-msg.eu .balao, [data-tema="escuro"] .ag-msg.pessoa { background: #276651; border-color: #276651; }
+[data-tema="escuro"] .ass-msg.eu .balao, [data-tema="escuro"] .ag-msg.pessoa, [data-tema="escuro"] .sala-linha.pessoa .sala-bolha { background: #276651; border-color: #276651; }
 [data-tema="escuro"] .log { background: #0a0f0d; border: 1px solid var(--borda); }
 [data-tema="escuro"] .qr img { background: #fff; }
 [data-tema="escuro"] .menu .qtd { color: #fff; }
