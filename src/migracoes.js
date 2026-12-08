@@ -314,6 +314,9 @@ MIGRACOES['2026-12-05-alana-todos-selecionados'] = async () => {
   return `${rowCount} empresa(s) com a Alana em todos os selecionados`;
 };
 
+// Histórico da situação dos editais acompanhados (2026-12-07): importa o que já dá para saber.
+MIGRACOES['2026-12-07-historico-status'] = async () => require('./status-historico').importarAnteriores();
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

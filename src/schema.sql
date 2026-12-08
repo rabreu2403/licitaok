@@ -536,6 +536,19 @@ CREATE TABLE IF NOT EXISTS perfil_historico (
   criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS perfil_historico_secao ON perfil_historico (company_id, secao, criado_em DESC);
+-- Histórico da situação dos editais acompanhados (Em análise, Vai participar... Descartada): quem e quando.
+CREATE TABLE IF NOT EXISTS favoritos_status_historico (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL,         -- sem FK: o histórico fica mesmo se o edital deixar de ser acompanhado
+  de            TEXT,                    -- situação anterior (NULL = começou a acompanhar ou registro antigo)
+  para          TEXT NOT NULL,
+  detalhe       TEXT,
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  user_nome     TEXT,                    -- nome no momento da alteração (vale se o usuário for excluído)
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS favoritos_status_historico_lic ON favoritos_status_historico (company_id, licitacao_id, criado_em DESC);
 -- Assistente de IA do perfil: conversas (mensagens no formato da API da Anthropic) e sugestões de ajuste.
 -- O assistente nunca muda o perfil sozinho: cada mudança é uma sugestão que o usuário aceita ou recusa.
 CREATE TABLE IF NOT EXISTS assistente_conversas (
@@ -1259,3 +1272,36 @@ CREATE TABLE IF NOT EXISTS marca_config (
   atualizado_por    INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 INSERT INTO marca_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- Sala do Time (pedido do Roberto, 2026-12-07): uma conversa por pessoa com o time inteiro. O Gerente do Bid
+-- recebe e passa a palavra ao agente certo; `agente` = quem respondeu (codigo do agente).
+CREATE TABLE IF NOT EXISTS sala_time (
+  id          SERIAL PRIMARY KEY,
+  company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL, -- NULL = conversa limpa pela pessoa
+  papel       TEXT NOT NULL CHECK (papel IN ('pessoa', 'agente')),
+  agente      TEXT,
+  texto       TEXT NOT NULL,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sala_time_idx ON sala_time (company_id, user_id, id);
+
+-- Ações pedidas na Sala do Time: a IA só propõe; a pessoa confirma (ou cancela) e a ação roda em nome dela.
+CREATE TABLE IF NOT EXISTS sala_time_acoes (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  mensagem_id   INTEGER REFERENCES sala_time(id) ON DELETE SET NULL,
+  agente        TEXT NOT NULL,
+  tipo          TEXT NOT NULL,
+  licitacao_id  BIGINT REFERENCES licitacoes(id) ON DELETE CASCADE,
+  parametros    JSONB NOT NULL DEFAULT '{}',
+  resumo        TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'feita', 'cancelada', 'erro')),
+  resultado     TEXT,
+  link          TEXT,
+  decidido_por  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decidido_em   TIMESTAMPTZ,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sala_time_acoes_idx ON sala_time_acoes (company_id, user_id, status);

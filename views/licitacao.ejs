@@ -121,7 +121,7 @@
     <% if (parecer.status === 'pronto' && parecer.conteudo) { %><span class="tag <%= cv[parecer.conteudo.veredito] %>"><%= VEREDITOS[parecer.conteudo.veredito] %></span> <%= parecer.conteudo.motivo_veredito %>
     <% } else if (parecer.status === 'gerando') { %><span class="tag warn">Lendo o edital…</span> fica pronto em 1 a 3 minutos.
     <% } else { %><span class="tag danger">Não gerado</span><% } %>
-    <a href="/time/alana/parecer/<%= l.id %>">Ver parecer completo</a></p>
+    <a href="/time/alana/parecer/<%= l.id %>">Ver parecer completo</a> · <a href="/time/sala?edital=<%= l.id %>">💬 Perguntar ao Time</a></p>
 </section>
 <% } %>
 <% if (fav) { %>
@@ -133,7 +133,7 @@
     <% } else if (parecer.status === 'gerando') { %><span class="tag warn">Lendo o edital…</span> fica pronto em 1 a 3 minutos.
     <% } else { %><span class="tag danger">Não gerado</span> <a href="/processos/<%= l.id %>#parecer">tentar de novo</a><% } %></p>
   <% } %>
-  <p><a href="/time/vinicius/documentos#edital-<%= l.id %>">Documentos de habilitação deste edital (Agente Vinicius)</a> · <a href="/time/juridico/nova/<%= l.id %>">Pedir minuta ao Agente Jurídico</a> <small class="muted">(impugnação, defesa, contrarrazões ou recurso)</small></p>
+  <p><a href="/time/vinicius/documentos#edital-<%= l.id %>">Documentos de habilitação deste edital (Agente Vinicius)</a> · <a href="/time/juridico/nova/<%= l.id %>">Pedir minuta ao Agente Jurídico</a> <small class="muted">(impugnação, defesa, contrarrazões ou recurso)</small> · <a href="/time/sala?edital=<%= l.id %>">💬 Perguntar ao Time</a></p>
   <p class="muted">Adicionado por <%= fav.autor || '—' %> em <%= dataHora(fav.created_at) %>. Visível para todos os usuários da empresa.</p>
   <p id="cnpj-acomp">CNPJ do acompanhamento: <% if (fav.cnpj_id) { %><strong><%= formatarCnpj(fav.cnpj_numero) %></strong><%= fav.cnpj_razao ? ' · ' + fav.cnpj_razao : '' %><% } else { %><span class="tag verificar">Nenhum CNPJ vinculado</span><% } %></p>
   <% const outros = meusCnpjs.filter((c) => c.id !== fav.cnpj_id); %>
@@ -157,6 +157,16 @@
     <label>Anotações <textarea name="notas" rows="4"><%= fav.notas || '' %></textarea></label>
     <button class="btn">Salvar</button>
   </form>
+  <% if (historicoStatus.length) { const nomeSit = (k) => k === 'deixou_de_acompanhar' ? 'Deixou de acompanhar' : (STATUS[k] || k); %>
+  <details class="historico-status" id="historico-status"><summary class="link">Histórico da situação (<%= historicoStatus.length %>)</summary>
+    <ul class="historico-status-lista">
+      <% for (const h of historicoStatus) { %>
+      <li><strong><%= h.de ? nomeSit(h.de) + ' → ' + nomeSit(h.para) : (h.detalhe === 'começou a acompanhar' ? 'Começou a acompanhar (' + nomeSit(h.para) + ')' : nomeSit(h.para)) %></strong><br>
+        <small class="muted">por <%= h.quem || 'autor não registrado' %> em <%= dataHora(h.criado_em) %><%= h.detalhe && h.detalhe !== 'começou a acompanhar' ? ' · ' + h.detalhe : '' %></small></li>
+      <% } %>
+    </ul>
+  </details>
+  <% } %>
 </section>
 <% } %>
 </aside>

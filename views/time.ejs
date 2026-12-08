@@ -8,6 +8,7 @@
   <span class="passo"><i>4</i>Jurídico prepara defesa e recursos</span>
   <span class="passo sempre">◆ o tempo todo: Gerente do Bid coordena e Vinicius cuida dos documentos</span>
 </div>
+<a class="sala-convite" href="/time/sala"><b>💬 Sala do Time</b><span>Pergunte a todos os agentes sobre os editais e peça ações (mudar situação, parecer, revisão, proposta, minuta, documentos).</span></a>
 <div class="time-grade">
 <% for (const ag of agentes) { %>
   <% const k = ({ alana: [numeros.alana.aguardando, 'aguardando revisão'], machado: [numeros.machado.aguardando, 'aguardando aprovação'], precificador: [numeros.precificador.aguardando, 'propostas aguardando'], gerente: [numeros.gerente.urgentes, 'perto do prazo'], juridico: [numeros.juridico.aguardando, 'minutas aguardando'], vinicius: [numeros.vinicius.vencendo, 'vencem em 30 dias'] })[ag.codigo]; %>

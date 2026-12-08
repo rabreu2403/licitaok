@@ -1,0 +1,24 @@
+<%- include('partials/header', { titulo: 'Sala do Time' }) %>
+<p class="muted"><a href="/time">← Time de Licitação</a></p>
+<h1>Sala do Time</h1>
+<p class="muted" style="max-width:900px">Pergunte ao time sobre os editais, acompanhados ou da base, e peça o que precisar. O <strong>Gerente do Bid</strong> recebe e passa a palavra a quem entende do assunto. Quando você pede uma ação, ela só acontece depois que você clicar em <strong>Confirmar</strong>.</p>
+<div class="sala-time">
+  <% for (const ag of agentes) { %><span class="sala-ag<%= ag.ativo ? '' : ' pausado' %>" title="<%= ag.nome %> · <%= ag.cargo %> · <%= ag.ativo ? 'ativo' : 'pausado' %>"><%- include('partials/time-avatar', { ag, podeEditar: false }) %><small><%= ag.nome.replace(/^Agente /, '') %></small></span><% } %>
+</div>
+<% for (const ag of agentes) { %><template id="av-<%= ag.codigo %>" data-nome="<%= ag.nome %>"><%- include('partials/time-avatar', { ag, podeEditar: false }) %></template><% } %>
+<div class="sala" data-csrf="<%= csrf %>">
+  <div class="sala-topo"><strong>Conversa</strong><button type="button" class="link sala-limpar" hidden>limpar conversa</button></div>
+  <div class="sala-msgs" aria-live="polite"></div>
+  <% if (iaLigada) { %>
+  <div class="sala-sugestoes">
+    <button type="button" class="chip">O que vence esta semana?</button>
+    <button type="button" class="chip">Qual o próximo passo de cada edital acompanhado?</button>
+    <button type="button" class="chip">Tem edital de manutenção predial aberto em SP?</button>
+    <button type="button" class="chip">Quais pareceres da Alana recomendam participar?</button>
+  </div>
+  <form class="sala-form"><textarea name="texto" rows="3" maxlength="2000" placeholder="Ex.: Machado, revise os riscos do edital da CAESB. / Mude o edital 1234 para Vai participar." required><%= inicio %></textarea><button class="btn">Enviar</button></form>
+  <small class="muted">Até <%= LIMITE %> perguntas por dia. Pareceres, propostas e minutas ficam como rascunho até a pessoa parceira aprovar; nada vai ao órgão sem aprovação humana.</small>
+  <% } else { %><p class="muted">Sala desligada: falta a chave ANTHROPIC_API_KEY nos Secrets.</p><% } %>
+</div>
+<script src="/static/sala.js?v=<%= typeof versaoEstaticos !== 'undefined' ? versaoEstaticos : '' %>" defer></script>
+<%- include('partials/footer') %>

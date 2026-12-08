@@ -55,9 +55,10 @@ function situacao(r, agora = new Date()) {
 }
 
 /** Editais acompanhados em andamento, com o que cada agente entregou e o próximo passo. */
-async function painel(companyId, { gerenteId = null, agora = new Date() } = {}) {
+async function painel(companyId, { gerenteId = null, licitacaoId = null, agora = new Date() } = {}) {
   const valores = [companyId];
   if (gerenteId) valores.push(gerenteId);
+  if (licitacaoId) valores.push(licitacaoId); // um edital só (Sala do Time), em qualquer situação
   const { rows } = await db.query(
     `SELECT f.licitacao_id, f.status, f.apelido, f.gerente_id, g.name AS gerente, g.email AS gerente_email,
             l.objeto, l.orgao_nome, l.uf, l.data_encerramento, l.valor_estimado,
@@ -73,7 +74,7 @@ async function painel(companyId, { gerenteId = null, agora = new Date() } = {}) 
        LEFT JOIN pareceres_ia p ON p.company_id = f.company_id AND p.licitacao_id = f.licitacao_id
        LEFT JOIN revisoes_machado r ON r.company_id = f.company_id AND r.licitacao_id = f.licitacao_id
        LEFT JOIN propostas_precificador pr ON pr.company_id = f.company_id AND pr.licitacao_id = f.licitacao_id
-      WHERE f.company_id = $1 AND f.status NOT IN ('ganhou', 'perdeu', 'descartada') ${gerenteId ? 'AND f.gerente_id = $2' : ''}
+      WHERE f.company_id = $1 AND ${licitacaoId ? `f.licitacao_id = $${valores.length}` : "f.status NOT IN ('ganhou', 'perdeu', 'descartada')"} ${gerenteId ? 'AND f.gerente_id = $2' : ''}
       ORDER BY l.data_encerramento ASC NULLS LAST LIMIT 200`, valores);
   if (!rows.length) return [];
   const Vin = require('./agente-vinicius');

@@ -340,3 +340,11 @@ test('expressão inteira do perfil vale 3 mesmo com palavras que viraram genéri
   const fracos = new Set([raiz('tecnologia')]);
   assert.equal(calcularNota(ibge, { ...base, palavras: ['tecnologia da informação'], genericas: new Set([...daBase(), ...fracos]), fracosUsuario: fracos }).nota, 2);
 });
+
+test('busca: edital descartado/ganho/perdido no Acompanhamento não volta para "A avaliar"', () => {
+  const { JA_DECIDIDO_SQL } = require('../src/busca');
+  assert.strictEqual(JA_DECIDIDO_SQL, '(f.licitacao_id IS NOT NULL)');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/routes/licitacoes.js'), 'utf8');
+  assert.match(src, /NOT l\.decidido/);
+  assert.match(src, /FILTER \(WHERE NOT \$\{JA_DECIDIDO_SQL\}\)::int AS avaliar/);
+});
