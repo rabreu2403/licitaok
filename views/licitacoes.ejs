@@ -1,11 +1,6 @@
 <%- include('partials/header', { titulo: 'Licitações' }) %>
 <div class="pagina-topo">
   <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= contagem.avaliar.toLocaleString('pt-BR') %></span> a avaliar e <span class="destaque"><%= contagem.analise.toLocaleString('pt-BR') %></span> acompanhando</h1>
-  <div class="abas">
-    <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
-    <a href="/a-verificar">A verificar</a>
-    <a href="/licitacoes?<%= qs({ compat: '', pagina: '' }) %>" class="<%= !p.compat ? 'on' : '' %>">Todas</a>
-  </div>
 </div>
 <% if (p.compat && !temPerfil) { %>
   <div class="flash aviso">Sua empresa ainda não tem produtos/serviços no perfil. <a href="/empresa/perfil">Configure o perfil</a> para ver os editais compatíveis.</div>
@@ -24,6 +19,14 @@
     <button class="btn">Buscar</button>
   </div>
   <div class="filtros-extra" id="filtros-extra" hidden>
+  <div class="abas-grupo filtro-perfil">
+    <span class="abas-rotulo">Mostrar</span>
+    <div class="abas">
+      <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
+      <a href="/a-verificar">A verificar</a>
+      <a href="/licitacoes?<%= qs({ compat: '', pagina: '' }) %>" class="<%= !p.compat ? 'on' : '' %>">Todas</a>
+    </div>
+  </div>
   <div class="grade">
     <%- include('partials/multi', { nome: 'uf', rotulo: 'UF', sel: p.uf, opcoes: limitar('uf', UFS.map((u) => ({ v: u, t: u }))) }) %>
     <%- include('partials/multi', { nome: 'modalidade', rotulo: 'Modalidade', sel: p.modalidade, opcoes: limitar('modalidade', Object.entries(MODALIDADES).map(([v, t]) => ({ v, t }))) }) %>
@@ -56,7 +59,7 @@
 <script src="/static/mais-filtros.js" defer></script>
 
 <nav class="abas abas-lista">
-  <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar - <%= contagem.avaliar.toLocaleString('pt-BR') %> Encontradas</a>
+  <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar - <%= contagem.avaliar.toLocaleString('pt-BR') %></a>
   <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Acompanhando - <%= contagem.analise.toLocaleString('pt-BR') %></a>
 </nav>
 <div class="resultado-topo">

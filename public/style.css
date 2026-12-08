@@ -831,3 +831,4 @@ span.ag-chave { cursor: default; }
   .filtros .linha-busca .busca { flex-basis: 100%; }
   .filtros .linha-busca .btn { flex: 1; }
 }
+.filtros .filtro-perfil { margin-bottom: .9rem; }
