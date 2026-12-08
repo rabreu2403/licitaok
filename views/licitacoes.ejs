@@ -1,6 +1,6 @@
 <%- include('partials/header', { titulo: 'Licitações' }) %>
 <div class="pagina-topo">
-  <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= contagem.avaliar.toLocaleString('pt-BR') %></span> a avaliar e <span class="destaque"><%= contagem.analise.toLocaleString('pt-BR') %></span> acompanhando</h1>
+  <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %></h1>
 </div>
 <% if (p.compat && !temPerfil) { %>
   <div class="flash aviso">Sua empresa ainda não tem produtos/serviços no perfil. <a href="/empresa/perfil">Configure o perfil</a> para ver os editais compatíveis.</div>
@@ -15,7 +15,7 @@
        + (p.compat && p.aderencia_min && String(p.aderencia_min) !== '3' ? 1 : 0)
        + (p.abertas ? 0 : 1); %>
   <div class="linha-busca">
-    <input class="busca" name="q" value="<%= p.q || '' %>" placeholder="Buscar no objeto ou órgão (ex.: merenda escolar, notebook, manutenção predial)">
+    <input class="busca" name="q" value="<%= p.q || '' %>" placeholder="Buscar por objeto ou órgão" title="Ex.: merenda escolar, notebook, manutenção predial">
     <button type="button" class="btn sec mais-filtros" aria-expanded="false" aria-controls="filtros-extra">Mais filtros<% if (filtrosAtivos) { %> <b class="qtd-filtros" title="filtros em uso"><%= filtrosAtivos %></b><% } %></button>
     <button class="btn">Buscar</button>
   </div>
@@ -59,7 +59,7 @@
 </form>
   <div class="acoes-busca salvas">
     <details class="salvar">
-      <summary class="btn sec">Salvar esta busca</summary>
+      <summary class="link-acao">☆ Salvar esta busca</summary>
       <form method="post" action="/filtros" class="form inline">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <input type="hidden" name="query" value="<%= qs({ pagina: '', lista: '' }) %>">
@@ -67,18 +67,18 @@
         <button class="btn">Salvar</button>
       </form>
     </details>
-    <a class="btn sec" href="/filtros">Buscas salvas</a>
+    <a class="link-acao" href="/filtros">Buscas salvas →</a>
   </div>
 </div>
 <script src="/static/mais-filtros.js" defer></script>
 
-<nav class="abas abas-lista">
-  <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar - <%= contagem.avaliar.toLocaleString('pt-BR') %></a>
-  <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Acompanhando - <%= contagem.analise.toLocaleString('pt-BR') %></a>
-</nav>
-<div class="resultado-topo">
-  <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitação(ões) <%= lista === 'analise' ? 'em análise' : 'a avaliar' %>
-    <span class="muted">· base atualizada em <%= dataHora(ultimaSync) %></span></p>
+<%# A contagem fica só nas abas: o título e a linha "N licitação(ões)" repetiam o mesmo número. %>
+<div class="lista-topo">
+  <nav class="abas abas-lista">
+    <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar <b class="qtd"><%= contagem.avaliar.toLocaleString('pt-BR') %></b></a>
+    <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Acompanhando <b class="qtd"><%= contagem.analise.toLocaleString('pt-BR') %></b></a>
+  </nav>
+  <% if (ultimaSync) { %><small class="muted atualizado">Atualizado em <%= dataHora(ultimaSync) %></small><% } %>
 </div>
 
 <% if (!itens.length) { %>

@@ -840,3 +840,31 @@ span.ag-chave { cursor: default; }
   .filtros .acoes-busca.salvas .btn { display: block; white-space: nowrap; padding: .6rem .5rem; }
 }
 .filtros .filtro-perfil { margin-bottom: .9rem; }
+/* Tela de licitações enxuta: contagem só nas abas, ações de busca salva como links */
+.filtros .acoes-busca.salvas { gap: 1.2rem; margin-top: .6rem; }
+.filtros .link-acao { list-style: none; cursor: pointer; color: var(--pri); font-weight: 600; font-size: .92rem; background: none; border: 0; padding: .2rem 0; }
+.filtros .link-acao::-webkit-details-marker { display: none; }
+.filtros .link-acao:hover { text-decoration: underline; }
+.lista-topo { display: flex; justify-content: space-between; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.lista-topo .abas { margin: 0; }
+.lista-topo .abas .qtd { display: inline-block; min-width: 1.5em; padding: 0 .45em; margin-left: .35rem; border-radius: 999px; background: var(--creme2); font-size: .8rem; text-align: center; }
+.lista-topo .abas a.on .qtd { background: var(--lima); color: var(--pri); }
+.lista-topo .atualizado { font-size: .8rem; }
+@media (max-width: 600px) {
+  .pagina-topo h1 { font-size: 2rem; }
+  .filtros.card { padding: 1rem; }
+  .filtros .acoes-busca.salvas { justify-content: space-between; flex-wrap: nowrap; }
+  .filtros .acoes-busca.salvas > * { flex: 0 1 auto; }
+  .filtros .acoes-busca.salvas .link-acao { display: inline; padding: .2rem 0; white-space: nowrap; }
+  .lista-topo .abas { display: flex; width: 100%; }
+  .lista-topo .abas a { flex: 1; text-align: center; }
+}
+@media (max-width: 600px) {
+  .lista-topo .abas a { white-space: nowrap; padding: .5rem .6rem; }
+  /* Item no celular: nota no canto e texto na largura toda (antes sobrava uma coluna vazia à esquerda) */
+  .item { display: block; position: relative; }
+  .item-nota { position: absolute; top: 1rem; right: 1rem; }
+  .item-nota .nota-circ { width: 40px; height: 40px; font-size: 1rem; }
+  .item-topo { padding-right: 3.2rem; }
+  .item-valor { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--borda); }
+}
