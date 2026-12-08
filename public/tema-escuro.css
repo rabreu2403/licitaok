@@ -1,0 +1,168 @@
+/* ===================== Tema escuro =====================
+   Ligado por <html data-tema="escuro"> (public/tema.js: escolha da pessoa no botão do topo ou, sem escolha, o tema do aparelho).
+   Variáveis; depois as cores fixas do style.css/ajuda.css convertidas para o escuro; por último os ajustes feitos à mão (que prevalecem).
+   Ao criar regra nova com cor fixa clara (#fff, #f0f2f5...), acrescente a versão escura aqui; com var(--card), var(--txt) etc. não precisa. */
+[data-tema="escuro"] {
+  color-scheme: dark;
+  --bg: #0e1513; --card: #151d1a; --txt: #e4ebe6; --muted: #98a59e; --borda: #2a3631; --creme2: #1f2925;
+  --pri: #cfe9b9; --pri-escuro: #2d7560; --verde: #8fd6a9; --lima: #c8f169;
+  --ok: #7fd6a1; --warn: #f0b85e; --danger: #ff9389; --fav: #b9a6ff;
+  --fundo-marca: #123a31; --sobre-lima: #0e3b32;
+}
+/* ---- Cores fixas do style.css e ajuda.css, convertidas ---- */
+[data-tema="escuro"] input, [data-tema="escuro"] select, [data-tema="escuro"] textarea { border: 1px solid #415049; }
+[data-tema="escuro"] .flash.ok { background: #14281c; border-color: #395f48; color: #a7ecd0; }
+[data-tema="escuro"] .flash.erro { background: #261513; border-color: #513230; color: #e89993; }
+[data-tema="escuro"] .flash.aviso { background: #282314; border-color: #655a3d; color: #e9b096; }
+[data-tema="escuro"] code.senha { background: #161d1a; }
+[data-tema="escuro"] details.salvar > form { background: #161d1a; }
+[data-tema="escuro"] .tabela th { color: #b8c2bd; }
+[data-tema="escuro"] .chip { background: #1b231f; }
+[data-tema="escuro"] .nota.n2 { background: #1b221e; color: #b8c2bd; }
+[data-tema="escuro"] .progresso { background: #1c2320; }
+[data-tema="escuro"] .etp:hover { border-color: #485750; }
+[data-tema="escuro"] .etp .num { background: #1c2320; }
+[data-tema="escuro"] .etp.andamento .num { background: #332d1a; }
+[data-tema="escuro"] .chk { border-left: 4px solid #404e47; }
+[data-tema="escuro"] .precos tfoot th { background: #191f1c; }
+[data-tema="escuro"] .tag.verificar { background: #2a2115; color: #e7ae8e; }
+[data-tema="escuro"] .caixa-exclusao { border: 1px solid #513230; background: #231512; }
+[data-tema="escuro"] .chip.excluida { background: #2b1716; color: #e89993; }
+[data-tema="escuro"] .chip.excluida button { color: #e89993; }
+[data-tema="escuro"] details.multi summary { border: 1px solid #415049; }
+[data-tema="escuro"] details.multi .opcoes { border: 1px solid #415049; }
+[data-tema="escuro"] .equipes-status.ok { color: #99e9b7; }
+[data-tema="escuro"] .equipes-status.salvando { color: #acb8b2; }
+[data-tema="escuro"] .equipes-status.erro { color: #e58787; }
+[data-tema="escuro"] .hist-acao.incluido { background: #172c1d; color: #9febb5; }
+[data-tema="escuro"] .hist-acao.excluido { background: #2a1615; color: #e69089; }
+[data-tema="escuro"] .hist-acao.modificado { background: #2e2817; color: #eacf9c; }
+[data-tema="escuro"] .ass-chamada { background: #232917; border-color: #4a5739; }
+[data-tema="escuro"] .ass-msgs { background: #181f1b; }
+[data-tema="escuro"] .ass-msg .balao { background: #161d1a; }
+[data-tema="escuro"] .ass-cartao { border: 1px solid #4a5739; background: #161d1a; }
+[data-tema="escuro"] .btn.perigo { border: 1px solid #573834; }
+[data-tema="escuro"] .btn.perigo:hover { background: #2b1815; }
+[data-tema="escuro"] .tabela th { background: #292418; }
+[data-tema="escuro"] .tag { color: #c0c9c5; }
+[data-tema="escuro"] .tag.claro, [data-tema="escuro"] .tag.muted { color: #bbc5c0; }
+[data-tema="escuro"] .tag.ok { background: #1a2e1f; color: #a2ebc6; }
+[data-tema="escuro"] .tag.warn { background: #312919; color: #eaca9c; }
+[data-tema="escuro"] .tag.danger { background: #2e1a17; }
+[data-tema="escuro"] .tag.fav { background: #1b1529; }
+[data-tema="escuro"] .nota { color: #bbc5c0; }
+[data-tema="escuro"] .nota.n3 { background: #312919; color: #eaca9c; }
+[data-tema="escuro"] .item:hover { border-color: #4a5a52; }
+[data-tema="escuro"] .nota-circ { color: #bbc5c0; }
+[data-tema="escuro"] .nota-circ.n3 { background: #312919; color: #eaca9c; }
+[data-tema="escuro"] .plano.atual { background: #1d2716; }
+[data-tema="escuro"] tr.inpi-novo td { background: #292615; }
+[data-tema="escuro"] tr.inpi-acao td { background: #291715; }
+[data-tema="escuro"] .tag.catalogo-ia { background: #2e2817; color: #ebcea1; }
+[data-tema="escuro"] .grupo-fontes.fonte-problemas { background: #261513; }
+[data-tema="escuro"] .fonte-problemas > summary strong { color: #e69089; }
+[data-tema="escuro"] .grupo-fontes { border: 1px solid #3e4c45; background: #241f12; }
+[data-tema="escuro"] .grupo-fontes.com-problema { border-color: #5c3b37; }
+[data-tema="escuro"] .tag.info { background: #16212c; color: #9bc4e7; }
+[data-tema="escuro"] .tag.ia { background: #1e172b; color: #b09bdc; }
+[data-tema="escuro"] .faixa b { background: #202824; }
+[data-tema="escuro"] .abas-grupo.encerradas .abas { border: 1px dashed #47574f; }
+[data-tema="escuro"] .ag-status.off { background: #242e29; }
+[data-tema="escuro"] .ag ul { color: #c0c9c5; }
+[data-tema="escuro"] .ag-chave.off i::after { background: #161d1a; }
+[data-tema="escuro"] .mini-av.sem { background: #161d1a; }
+[data-tema="escuro"] .prop-doc { background: #161d1a; }
+[data-tema="escuro"] .jur-tipo { border: 1px solid #42514a; background: #161d1a; }
+[data-tema="escuro"] .resumo-wpp { border: 1px solid #43524a; }
+[data-tema="escuro"] .ger-etapas span { background: #2d281d; color: #b6c1bb; }
+[data-tema="escuro"] .ger-etapas span.ok { background: #28341a; color: #c0eba5; }
+[data-tema="escuro"] .ger-alerta.danger { color: #e69089; }
+[data-tema="escuro"] .ger-alerta.warn { color: #e9cb98; }
+[data-tema="escuro"] .av-pessoa { box-shadow: 0 0 0 2px #2e3833, 0 0 0 3px #42514a; }
+[data-tema="escuro"] .av-grupo { color: #b6c1bb; }
+[data-tema="escuro"] .av-rodape { border-top: 1px solid #4e4634; }
+[data-tema="escuro"] .ag-msg.erro { background: #2b1a16; color: #e9a796; }
+[data-tema="escuro"] .ajuda-flutuante summary .badge { border: 2px solid #2e3833; }
+[data-tema="escuro"] .ajuda-menu { background: #161d1a; border: 1px solid #3a4740; }
+[data-tema="escuro"] .ajuda-menu a:hover { background: #1f2723; }
+[data-tema="escuro"] .tipo-op span { border: 1px solid #415049; }
+[data-tema="escuro"] .tipo-op input:checked + span { background: #202824; }
+[data-tema="escuro"] .miniaturas .mini { border: 1px solid #3a4740; background: #181f1b; }
+[data-tema="escuro"] .chamado-item:hover { border-color: #45544d; }
+[data-tema="escuro"] .tag.st-aberto { background: #282314; }
+[data-tema="escuro"] .tag.st-em_andamento { background: #202824; }
+[data-tema="escuro"] .tag.st-respondido { background: #181326; }
+[data-tema="escuro"] .tag.st-resolvido { background: #14281c; }
+[data-tema="escuro"] .msg { border: 1px solid #3a4740; background: #161d1a; }
+[data-tema="escuro"] .msg.suporte { background: #212b18; border-color: #4a5739; }
+[data-tema="escuro"] .msg-anexos img { border: 1px solid #3a4740; }
+
+/* ---- Ajustes feitos à mão ---- */
+[data-tema="escuro"] body { background: var(--bg); color: var(--txt); }
+[data-tema="escuro"] .topo { background: #0b1a16; border-bottom: 1px solid #1d2c27; }
+[data-tema="escuro"] .btn { background: #276651; color: #fff; }
+[data-tema="escuro"] .btn:hover { background: #2f7a61; }
+[data-tema="escuro"] .btn.sec { background: transparent; color: var(--txt); border-color: var(--borda); }
+[data-tema="escuro"] .btn.sec:hover { background: var(--creme2); }
+[data-tema="escuro"] .btn.lima { background: var(--lima); color: var(--sobre-lima); }
+[data-tema="escuro"] .btn.perigo { background: transparent; color: var(--danger); }
+[data-tema="escuro"] .btn.preto { background: #e4ebe6; color: #0e1513; }
+[data-tema="escuro"] .btn.preto:hover { background: #fff; }
+[data-tema="escuro"] input, [data-tema="escuro"] select, [data-tema="escuro"] textarea,
+[data-tema="escuro"] details.multi summary, [data-tema="escuro"] details.multi .opcoes { background: #111916; border-color: var(--borda); color: var(--txt); }
+[data-tema="escuro"] input::placeholder, [data-tema="escuro"] textarea::placeholder { color: #6f7d76; }
+[data-tema="escuro"] input:focus, [data-tema="escuro"] select:focus, [data-tema="escuro"] textarea:focus { outline-color: rgba(143,214,169,.25); border-color: var(--verde); }
+[data-tema="escuro"] .abas a.on { background: var(--card); color: var(--txt); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+[data-tema="escuro"] .item:hover { border-color: #3a4a43; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+[data-tema="escuro"] .tag { background: var(--creme2); color: #c7d0cb; }
+[data-tema="escuro"] .nota-circ.vazia { background: transparent; }
+[data-tema="escuro"] .painel-escuro { background: #102c25; border: 1px solid #1d3d34; }
+[data-tema="escuro"] .bento .escuro { background: #102c25; border: 1px solid #1d3d34; }
+[data-tema="escuro"] .home-hero { background: #0b1a16; }
+[data-tema="escuro"] .lado-marca { background: #0b1a16; }
+[data-tema="escuro"] .etapas-home div { border-top-color: var(--verde); }
+[data-tema="escuro"] .etp.on, [data-tema="escuro"] .plano.destaque { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde) inset; }
+[data-tema="escuro"] .plano.atual { background: #17271f; }
+[data-tema="escuro"] .dlg-historico { background: var(--card); color: var(--txt); }
+[data-tema="escuro"] .dlg-historico .fechar { color: var(--txt); }
+[data-tema="escuro"] .ass-msg.eu .balao, [data-tema="escuro"] .ag-msg.pessoa { background: #276651; border-color: #276651; }
+[data-tema="escuro"] .log { background: #0a0f0d; border: 1px solid var(--borda); }
+[data-tema="escuro"] .qr img { background: #fff; }
+[data-tema="escuro"] .menu .qtd { color: #fff; }
+
+/* Logo: com logo próprio para cada tema, mostra só o do tema atual */
+.marca.com-logo { gap: 0; }
+.marca.com-logo img { display: block; height: 36px; width: auto; max-width: 220px; object-fit: contain; }
+.marca.com-logo img.so-escuro, [data-tema="escuro"] .marca.com-logo img.so-claro { display: none; }
+[data-tema="escuro"] .marca.com-logo img.so-escuro { display: block; }
+.home-nav .marca.com-logo img, .lado-marca .marca.com-logo img { height: 40px; }
+
+/* Botão do tema (sol/lua) */
+.tema-botao { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.22); background: transparent; color: #e3ede8; display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.tema-botao:hover { background: rgba(255,255,255,.1); }
+.tema-botao:focus-visible { outline: 2px solid var(--lima); outline-offset: 2px; }
+.tema-ic { display: inline-grid; place-items: center; line-height: 0; }
+.tema-ic .ic-sol, [data-tema="escuro"] .tema-ic .ic-lua { display: none; }
+[data-tema="escuro"] .tema-ic .ic-sol { display: inline; }
+p .tema-ic { vertical-align: -3px; }
+.lado-form { position: relative; }
+.tema-canto { position: absolute; top: 20px; right: 24px; }
+.tema-canto .tema-botao { border-color: var(--borda); color: var(--txt); }
+.tema-canto .tema-botao:hover { background: var(--creme2); }
+
+/* Plataforma > Aparência */
+.aparencia-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.logo-amostra { border-radius: 12px; overflow: hidden; border: 1px solid var(--borda); margin: .4rem 0 .6rem; }
+.amostra-topo { height: 64px; display: flex; align-items: center; padding: 0 18px; }
+.amostra-topo img { height: 36px; width: auto; max-width: 220px; object-fit: contain; }
+.amostra-topo .marca { color: #fff; }
+.amostra-claro .amostra-topo { background: #0e3b32; }
+.amostra-escuro .amostra-topo { background: #0b1a16; }
+.amostra-pagina { display: grid; gap: 8px; padding: 14px 18px 18px; }
+.amostra-pagina span { height: 10px; border-radius: 6px; }
+.amostra-pagina span:nth-child(2) { width: 70%; } .amostra-pagina span:nth-child(3) { width: 45%; }
+.amostra-claro .amostra-pagina { background: #f5f1e8; } .amostra-claro .amostra-pagina span { background: #e2dccd; }
+.amostra-escuro .amostra-pagina { background: #0e1513; } .amostra-escuro .amostra-pagina span { background: #2a3631; }
+@media (max-width: 800px) { .aparencia-grade { grid-template-columns: 1fr; } .tema-canto { top: 14px; right: 14px; } }
+
+[data-tema="escuro"] .bento .limao, [data-tema="escuro"] .bento .limao h3 { color: var(--sobre-lima); }

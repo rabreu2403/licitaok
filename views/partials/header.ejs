@@ -6,7 +6,7 @@
 <body>
 <header class="topo">
   <div class="wrap topo-in">
-    <a class="marca" href="/"><i>✓</i>Licita<span>OK</span></a>
+    <%- include('marca') %>
     <% if (user) { %>
     <nav class="menu">
       <a href="/licitacoes" class="<%= (path.startsWith('/licitacoes') || path.startsWith('/filtros') || path.startsWith('/a-verificar')) ? 'on' : '' %>"<% if (locals.licitacoesNovas) { %> title="<%= licitacoesNovas === 1 ? 'uma licitação nova a avaliar' : licitacoesNovas.toLocaleString('pt-BR') + ' licitações novas a avaliar' %>"<% } %>>Licitações<% if (locals.licitacoesNovas) { %> <b class="qtd"><%= licitacoesNovas.toLocaleString('pt-BR') %></b><% } %></a>
@@ -21,9 +21,12 @@
     <script src="/static/menu-ativo.js"></script>
     <div class="quem">
       <span class="nome"><a href="/conta"><%= user.name %></a><small><%= user.company_name %><%= user.role === 'admin' ? ' · administrador' : '' %></small></span>
+      <%- include('tema-botao') %>
       <a class="avatar" href="/conta" title="Minha conta"><%= (user.name || '?').trim().charAt(0).toUpperCase() %></a>
       <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Sair</button></form>
     </div>
+    <% } else { %>
+    <span style="margin-left:auto"><%- include('tema-botao') %></span>
     <% } %>
   </div>
 </header>

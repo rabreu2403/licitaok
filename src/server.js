@@ -40,9 +40,11 @@ app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'p
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'apple-touch-icon.png'), { maxAge: '7d' }));
 // Versão dos arquivos estáticos (muda a cada atualização): evita o navegador usar o CSS antigo do cache.
 const VERSAO_ESTATICOS = require('crypto').createHash('md5')
-  .update(['style.css', 'ajuda.css'].map((f) => { try { return require('fs').readFileSync(path.join(__dirname, '..', 'public', f)); } catch { return ''; } }).join('|'))
+  .update(['style.css', 'ajuda.css', 'tema-escuro.css', 'tema.js'].map((f) => { try { return require('fs').readFileSync(path.join(__dirname, '..', 'public', f)); } catch { return ''; } }).join('|'))
   .digest('hex').slice(0, 10);
 app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+const marca = require('./marca');
+app.use(marca.router); // logo do tema claro/escuro (Plataforma > Aparência)
 app.use(session({
   store: new PgSession({ pool: db.pool, tableName: 'session' }),
   secret: config.sessionSecret,
@@ -57,6 +59,7 @@ app.use((req, res, next) => { Object.assign(res.locals, fmt, { versaoEstaticos: 
 app.use(csrf);
 app.use(flashLocals);
 app.use(loadUser);
+app.use(marca.locais);
 const ajuda = require('./routes/ajuda');
 app.use(ajuda.contadores);
 const assistenteRotas = require('./routes/assistente');

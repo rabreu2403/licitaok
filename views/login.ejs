@@ -5,7 +5,7 @@
 </head>
 <body class="tela-dividida">
 <section class="lado-marca">
-  <a class="marca" href="/"><i>✓</i>Licita<span>OK</span></a>
+  <%- include('partials/marca') %>
   <div>
     <p class="frase">Só as licitações que <em>fazem sentido</em> para a sua empresa.</p>
     <ul>
@@ -16,7 +16,7 @@
   </div>
   <span class="pe muted" style="color:#9fb9ae">licitaok.com.br</span>
 </section>
-<section class="lado-form"><div>
+<section class="lado-form"><span class="tema-canto"><%- include('partials/tema-botao') %></span><div>
   <h1>Bom te ver de novo.</h1>
   <p class="muted">Entre para ver as licitações compatíveis com os seus CNPJs.</p>
   <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>

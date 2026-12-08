@@ -1247,3 +1247,15 @@ CREATE TABLE IF NOT EXISTS agentes_chat (
   criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS agentes_chat_idx ON agentes_chat (company_id, codigo, user_id, id);
+-- Plataforma > Aparência (src/marca.js): logo do tema claro e do tema escuro. Sem logo, o topo mostra a marca em texto;
+-- com um só, ele vale para os dois temas.
+CREATE TABLE IF NOT EXISTS marca_config (
+  id                INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  logo_claro        BYTEA,
+  logo_claro_tipo   TEXT,
+  logo_escuro       BYTEA,
+  logo_escuro_tipo  TEXT,
+  atualizado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_por    INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+INSERT INTO marca_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;

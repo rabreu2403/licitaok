@@ -7,5 +7,6 @@
   <a href="/plataforma/empresas" class="<%= path.startsWith('/plataforma/empresas') ? 'on' : '' %>">Empresas</a>
   <a href="/plataforma/inpi" class="<%= path.startsWith('/plataforma/inpi') ? 'on' : '' %>">Marca no INPI<% if (locals.inpiPendentes) { %> <span class="badge<%= locals.inpiAcao ? ' alerta' : '' %>"><%= inpiPendentes %></span><% } %></a>
   <a href="/plataforma/base-dados" class="<%= path.startsWith('/plataforma/base-dados') ? 'on' : '' %>">Base de Dados</a>
+  <a href="/plataforma/aparencia" class="<%= path.startsWith('/plataforma/aparencia') ? 'on' : '' %>">Aparência</a>
   <a href="/plataforma/api-diagnostico" class="<%= path.startsWith('/plataforma/api-diagnostico') ? 'on' : '' %>">API de diagnóstico</a>
 </nav>
