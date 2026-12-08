@@ -839,3 +839,4 @@ span.ag-chave { cursor: default; }
   .filtros .acoes-busca.salvas > * { flex: 1 1 0; min-width: 0; text-align: center; }
   .filtros .acoes-busca.salvas .btn { display: block; white-space: nowrap; padding: .6rem .5rem; }
 }
+.filtros .filtro-perfil { margin-bottom: .9rem; }
