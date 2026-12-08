@@ -82,6 +82,12 @@
 [data-tema="escuro"] .av-grupo { color: #b6c1bb; }
 [data-tema="escuro"] .av-rodape { border-top: 1px solid #4e4634; }
 [data-tema="escuro"] .ag-msg.erro { background: #2b1a16; color: #e9a796; }
+[data-tema="escuro"] .sala-acao { background: #262013; }
+[data-tema="escuro"] .sala-acao.feita { background: #1b221e; }
+[data-tema="escuro"] .sala-acao.cancelada, [data-tema="escuro"] .sala-acao.expirada { background: #1b231f; }
+[data-tema="escuro"] .sala-acao.erro { background: #2b1a16; }
+[data-tema="escuro"] .sala-aviso.erro { color: #e9a796; }
+[data-tema="escuro"] .sala-sugestoes .chip { background: #161d1a; }
 [data-tema="escuro"] .ajuda-flutuante summary .badge { border: 2px solid #2e3833; }
 [data-tema="escuro"] .ajuda-menu { background: #161d1a; border: 1px solid #3a4740; }
 [data-tema="escuro"] .ajuda-menu a:hover { background: #1f2723; }
