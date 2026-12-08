@@ -831,4 +831,12 @@ span.ag-chave { cursor: default; }
   .filtros .linha-busca .busca { flex-basis: 100%; }
   .filtros .linha-busca .btn { flex: 1; }
 }
+/* "Salvar esta busca" e "Buscas salvas" dentro do quadro de busca */
+.filtros .acoes-busca.salvas { justify-content: flex-end; margin-top: .7rem; }
+.filtros .acoes-busca.salvas .btn { border-radius: 999px; padding: .45rem 1rem; font-size: .92rem; }
+@media (max-width: 600px) {
+  .filtros .acoes-busca.salvas { flex-wrap: nowrap; }
+  .filtros .acoes-busca.salvas > * { flex: 1 1 0; min-width: 0; text-align: center; }
+  .filtros .acoes-busca.salvas .btn { display: block; white-space: nowrap; padding: .6rem .5rem; }
+}
 .filtros .filtro-perfil { margin-bottom: .9rem; }

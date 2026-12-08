@@ -5,7 +5,8 @@
 <% if (p.compat && !temPerfil) { %>
   <div class="flash aviso">Sua empresa ainda não tem produtos/serviços no perfil. <a href="/empresa/perfil">Configure o perfil</a> para ver os editais compatíveis.</div>
 <% } %>
-<form class="filtros card" method="get" action="/licitacoes">
+<div class="filtros card">
+<form method="get" action="/licitacoes">
   <% if (p.compat) { %><input type="hidden" name="compat" value="1"><% } %>
   <% if (lista === 'analise') { %><input type="hidden" name="lista" value="analise"><% } %>
   <% // Filtros em uso além do texto (ordenação não conta; aderência 3 e "só abertas" são o padrão).
@@ -56,16 +57,7 @@
   </div>
   </div>
 </form>
-<script src="/static/mais-filtros.js" defer></script>
-
-<nav class="abas abas-lista">
-  <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar - <%= contagem.avaliar.toLocaleString('pt-BR') %></a>
-  <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Acompanhando - <%= contagem.analise.toLocaleString('pt-BR') %></a>
-</nav>
-<div class="resultado-topo">
-  <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitação(ões) <%= lista === 'analise' ? 'em análise' : 'a avaliar' %>
-    <span class="muted">· base atualizada em <%= dataHora(ultimaSync) %></span></p>
-  <div class="acoes-busca">
+  <div class="acoes-busca salvas">
     <details class="salvar">
       <summary class="btn sec">Salvar esta busca</summary>
       <form method="post" action="/filtros" class="form inline">
@@ -77,6 +69,16 @@
     </details>
     <a class="btn sec" href="/filtros">Buscas salvas</a>
   </div>
+</div>
+<script src="/static/mais-filtros.js" defer></script>
+
+<nav class="abas abas-lista">
+  <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar - <%= contagem.avaliar.toLocaleString('pt-BR') %></a>
+  <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Acompanhando - <%= contagem.analise.toLocaleString('pt-BR') %></a>
+</nav>
+<div class="resultado-topo">
+  <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitação(ões) <%= lista === 'analise' ? 'em análise' : 'a avaliar' %>
+    <span class="muted">· base atualizada em <%= dataHora(ultimaSync) %></span></p>
 </div>
 
 <% if (!itens.length) { %>
