@@ -1,0 +1,26 @@
+<%- include('partials/header', { titulo: 'Aparência' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<p>O LicitaOK tem tema claro e tema escuro. Cada pessoa escolhe no botão <%- include('partials/tema-icones') %> do topo; sem escolha, vale o tema do aparelho. Aqui você define o logo de cada tema. <strong>Com um logo só, ele é usado nos dois.</strong> Sem nenhum, o topo mostra a marca em texto.</p>
+
+<div class="aparencia-grade">
+<% for (const t of ['claro', 'escuro']) { const tem = logos[t]; const outro = t === 'claro' ? 'escuro' : 'claro'; %>
+<section class="card">
+  <h2>Logo do tema <%= t %></h2>
+  <div class="logo-amostra amostra-<%= t %>">
+    <div class="amostra-topo">
+      <% if (logos.claro || logos.escuro) { %><img src="/marca/logo/<%= t %>?v=<%= logos.versao %>" alt="Logo do tema <%= t %>"><% } else { %><span class="marca"><i>✓</i>Licita<span>OK</span></span><% } %>
+    </div>
+    <div class="amostra-pagina"><span></span><span></span><span></span></div>
+  </div>
+  <p class="muted"><small><% if (tem) { %>Logo próprio do tema <%= t %>.<% } else if (logos[outro]) { %>Sem logo próprio: usa o do tema <%= outro %>.<% } else { %>Sem logo: mostra a marca em texto.<% } %></small></p>
+  <form method="post" action="/plataforma/aparencia/<%= t %>?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data" class="form inline">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" required>
+    <button class="btn"><%= tem ? 'Trocar' : 'Enviar' %></button>
+  </form>
+  <% if (tem) { %><form method="post" action="/plataforma/aparencia/<%= t %>" style="margin-top:.6rem"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="remover" value="1"><button class="link perigo">Remover logo do tema <%= t %></button></form><% } %>
+</section>
+<% } %>
+</div>
+<p class="muted"><small>PNG, JPG, WebP ou SVG, até 1 MB. O logo aparece no topo (fundo verde-mata), na página inicial e no login, com até 36 px de altura: prefira imagem horizontal com fundo transparente.<% if (cfg.atualizado_em && (logos.claro || logos.escuro)) { %> Última alteração em <%= dataHora(cfg.atualizado_em) %><%= cfg.por ? ' por ' + cfg.por : '' %>.<% } %></small></p>
+<%- include('partials/footer') %>

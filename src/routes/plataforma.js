@@ -583,4 +583,34 @@ router.post('/plataforma/inpi/documentos/:id/remover', async (req, res, next) =>
   } catch (e) { next(e); }
 });
 
+// Aparência: logo do tema claro e do tema escuro (src/marca.js). Um só logo vale para os dois temas.
+const marca = require('../marca');
+const multerLogo = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: marca.MAX_KB * 1024, files: 1 } });
+
+router.get('/plataforma/aparencia', async (req, res, next) => {
+  try {
+    const { rows: [cfg] } = await db.query(`SELECT m.atualizado_em, u.name AS por FROM marca_config m LEFT JOIN users u ON u.id = m.atualizado_por WHERE m.id = 1`);
+    res.render('aparencia', { titulo: 'Aparência', logos: await marca.situacao(), cfg: cfg || {} });
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/aparencia/:tema(claro|escuro)', (req, res, next) => multerLogo.single('logo')(req, res, (err) => {
+  if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `O logo pode ter até ${marca.MAX_KB} kB.` : 'Envie um arquivo por vez.'); return res.redirect('/plataforma/aparencia'); }
+  next();
+}), async (req, res, next) => {
+  try {
+    const tema = req.params.tema;
+    if (req.body.remover) {
+      await marca.gravar(tema, null, req.user.id);
+      flash(req, 'ok', `Logo do tema ${tema} removido.`);
+      return res.redirect('/plataforma/aparencia');
+    }
+    const f = req.file;
+    if (!f || !marca.TIPOS[f.mimetype]) { flash(req, 'erro', 'Escolha uma imagem PNG, JPG, WebP ou SVG.'); return res.redirect('/plataforma/aparencia'); }
+    await marca.gravar(tema, f, req.user.id);
+    flash(req, 'ok', `Logo do tema ${tema} atualizado.`);
+    res.redirect('/plataforma/aparencia');
+  } catch (e) { next(e); }
+});
+
 module.exports = router;

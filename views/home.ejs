@@ -7,10 +7,11 @@
 <body class="home">
 <section class="home-hero"><div class="w">
   <nav class="home-nav">
-    <a class="marca" href="/"><i>✓</i>Licita<span>OK</span></a>
+    <%- include('partials/marca') %>
     <span class="esp"></span>
     <a href="/planos">Planos</a>
     <a href="/login">Entrar</a>
+    <%- include('partials/tema-botao') %>
     <% if (allowSignup) { %><a class="btn lima" href="/cadastro">Cadastrar empresa</a><% } %>
   </nav>
   <h1>Só as licitações que <em>fazem sentido</em> para a sua empresa.</h1>
@@ -26,7 +27,7 @@
   <h2>Menos garimpo. Mais propostas enviadas no prazo.</h2>
   <div class="bento">
     <div class="larga escuro">
-      <span class="tag" style="background:var(--lima);color:var(--pri)">Aderência</span>
+      <span class="tag" style="background:var(--lima);color:var(--sobre-lima)">Aderência</span>
       <h3>Nota de 1 a 5 por edital e por CNPJ</h3>
       <p>Usa os CNAEs, os produtos e serviços que você confirmou e as categorias CATMAT/CATSER. E mostra o motivo de cada nota.</p>
       <div class="escala"><span>1</span><span>2</span><span>3</span><span>4</span><span>5 · alerta</span></div>
