@@ -817,3 +817,17 @@ span.ag-chave { cursor: default; }
 .sala-form { display: flex; gap: .5rem; align-items: flex-end; margin: 0; }
 .sala-form textarea { flex: 1; resize: vertical; }
 @media (max-width: 760px) { .sala-time { gap: .45rem; margin: .2rem 0 .7rem; } .sala-time small { display: none; } .sala-ag .av-wrap, .sala-ag .av-pessoa, .sala-ag .ag-av { width: 34px; height: 34px; } .sala-msgs { max-height: 70vh; } .sala-corpo { max-width: 86%; } .sala-linha.pessoa .sala-bolha { max-width: 88%; } .sala { padding: .8rem; } }
+
+/* Busca de licitações: filtros recolhidos atrás de "Mais filtros" */
+.filtros .linha-busca { display: flex; gap: .6rem; align-items: center; }
+.filtros .linha-busca .busca { flex: 1; min-width: 0; margin: 0; }
+.filtros .linha-busca .btn { border-radius: 999px; padding: .75rem 1.3rem; white-space: nowrap; }
+.filtros .mais-filtros::after { content: ' ⌄'; }
+.filtros .mais-filtros.on::after { content: ' ⌃'; }
+.filtros .qtd-filtros { display: inline-block; min-width: 1.3rem; padding: 0 .35rem; margin-left: .2rem; border-radius: 999px; background: var(--pri); color: #fff; font-size: .78rem; line-height: 1.3rem; text-align: center; }
+.filtros .filtros-extra { margin-top: .9rem; }
+@media (max-width: 600px) {
+  .filtros .linha-busca { flex-wrap: wrap; }
+  .filtros .linha-busca .busca { flex-basis: 100%; }
+  .filtros .linha-busca .btn { flex: 1; }
+}
