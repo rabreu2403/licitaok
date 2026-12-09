@@ -16,3 +16,9 @@ for (const f of ['style.css', 'ajuda.css']) {
     assert.deepStrictEqual(ruins, []);
   });
 }
+
+test('tema-escuro.css: regras com :where() para não vencer variações como .nota-circ.n5', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'tema-escuro.css'), 'utf8');
+  const ruins = css.split('\n').filter((l) => /(^|[\s,])\[data-tema="escuro"\]\s/.test(l));
+  assert.deepStrictEqual(ruins, []);
+});
