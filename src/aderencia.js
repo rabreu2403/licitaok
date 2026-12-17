@@ -585,9 +585,16 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
       continue;
     }
     const desde = p.pontuadoAte || new Date(Date.now() - JANELA_DIAS * 86400000);
-    if (!p.pontuadoAte) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
+    // Recálculo do zero: as notas antigas ficam na lista enquanto o cálculo anda (leva minutos) e só as
+    // que não foram regravadas são apagadas no fim. Antes elas eram apagadas aqui, no início, e os editais
+    // sumiam da aba "A avaliar" até o recálculo terminar (ex.: logo depois de marcar um "sem relevância").
+    const doZero = !p.pontuadoAte;
+    const { rows: [{ inicio }] } = await db.query('SELECT now() AS inicio');
     const query = prefixQuery(palavras);
-    if (!query) continue;
+    if (!query) {
+      if (doZero) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
+      continue;
+    }
     let cursor = desde;
     let maxVisto = desde;
     // O cálculo leva minutos e o perfil foi lido no início: se o usuário marcar um edital como "sem relevância"
@@ -621,6 +628,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
       maxVisto = cursor;
       if (rows.length < 1000) break;
     }
+    if (doZero) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1 AND calculado_em < $2', [p.cnpjId, inicio]);
     // Registra até onde já calculou (também quando não havia nada novo).
     const { rows: [m] } = await db.query('SELECT greatest($1::timestamptz, (SELECT max(updated_at) FROM licitacoes)) AS t', [maxVisto]);
     await db.query('UPDATE empresa_cnpjs SET pontuado_ate = $2, pontuado_assinatura = $3 WHERE id = $1', [p.cnpjId, m.t || maxVisto, assinatura(p.perfil)]);
