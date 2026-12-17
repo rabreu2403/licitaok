@@ -5,6 +5,10 @@
    const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB';
    const vencido = (d) => d && new Date(d) < new Date(new Date().toDateString()); %>
 <p><a href="/favoritos" class="muted">« Acompanhamento</a></p>
+<% if (locals.somenteLeitura) { %>
+<p class="card somente-leitura-aviso"><small>Você só tem <strong>acesso de leitura</strong> a este acompanhamento: o CNPJ dele está como "só vê" para você. Quem muda é o administrador da empresa (Usuários).</small></p>
+<script src="/static/somente-leitura.js" defer></script>
+<% } %>
 <section class="card">
   <%- include('partials/apelido', { lid: L.licitacao_id, apelido: L.apelido, sugestao: L.apelidoSugerido }) %>
   <div class="item-topo">
@@ -14,7 +18,7 @@
   </div>
   <h1 class="objeto"><a href="/licitacoes/<%= L.licitacao_id %>"><%= resumo(L.objeto, 260) %></a></h1>
   <p class="muted"><%= L.orgao_nome %> · <%= moeda(L.valor_estimado) %><%= L.data_encerramento ? ' · Propostas até ' + dataHora(L.data_encerramento) : '' %></p>
-  <p class="muted"><small>CNPJ do acompanhamento: <% if (L.cnpj_numero) { %><strong><%= L.cnpj_razao || L.cnpj_numero.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') %></strong><% } else { %>nenhum<% } %> · <a href="/licitacoes/<%= L.licitacao_id %>#cnpj-acomp">trocar</a></small></p>
+  <p class="muted"><small>CNPJ do acompanhamento: <% if (L.cnpj_numero) { %><strong><%= L.cnpj_razao || L.cnpj_numero.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') %></strong><% } else { %>nenhum<% } %> · <% if (!locals.somenteLeitura) { %><a href="/licitacoes/<%= L.licitacao_id %>#cnpj-acomp">trocar</a><% } %></small></p>
   <div class="progresso"><div style="width: <%= prog.pct %>%"></div></div>
   <p class="muted"><small><%= prog.feitas %> de <%= prog.total %> etapas concluídas</small></p>
 </section>

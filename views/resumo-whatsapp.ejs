@@ -3,7 +3,7 @@
 <h1>Resumo para WhatsApp</h1>
 <p class="muted">Escolha a empresa e copie o texto pronto com os editais, do que tem menos dias faltando para o que tem mais.</p>
 <% if (!empresas.length) { %>
-  <div class="card vazio">Você ainda não está habilitado em nenhuma empresa (CNPJ). Escolha as suas em <a href="/conta">Minha conta</a>.</div>
+  <div class="card vazio">Você ainda não está habilitado em nenhuma empresa (CNPJ). Peça ao administrador da empresa (Usuários); os seus aparecem em <a href="/conta#cnpjs">Minha conta</a>.</div>
 <% } else { %>
   <form method="get" action="/favoritos/whatsapp" class="form card resumo-wpp-form">
     <label>Empresa

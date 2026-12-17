@@ -25,8 +25,8 @@
   </form>
   <% } %>
   <h2 id="cnpjs">CNPJs em que estou habilitado</h2>
-  <p class="muted"><small>Ao acompanhar um edital, você escolhe por qual destes CNPJs a empresa vai participar. O administrador da empresa também pode alterar esta lista em Usuários.</small></p>
-  <% if (!cnpjs.length) { %><p class="muted">A empresa ainda não tem CNPJs cadastrados.</p><% } else { %>
+  <p class="muted"><small>No Acompanhamento você vê só os editais acompanhados pelos CNPJs em que está habilitado, e edita só nos marcados com "vê e edita". Ao acompanhar um edital, você escolhe um desses CNPJs. <%= user.role === 'admin' ? 'Como administrador, você vê e edita todos; os níveis de cada usuário ficam em Usuários.' : 'Quem altera esta lista é o administrador da empresa (Usuários).' %></small></p>
+  <% if (!cnpjs.length) { %><p class="muted">A empresa ainda não tem CNPJs cadastrados.</p><% } else if (user.role === 'admin') { %>
   <form method="post" action="/conta/cnpjs" class="form equipes-form cnpjs-form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <% for (const c of cnpjs) { %>
@@ -35,6 +35,12 @@
     <small class="equipes-status" aria-live="polite"></small>
     <noscript><button class="btn sec">Salvar CNPJs</button></noscript>
   </form>
+  <% } else { const meus = cnpjs.filter((c) => c.habilitado); %>
+  <% if (!meus.length) { %><p class="muted">Você ainda não está habilitado em nenhum CNPJ. Peça ao administrador da empresa.</p><% } else { %>
+  <ul class="cnpjs-meus">
+    <% for (const c of meus) { %><li><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %> <span class="tag <%= c.pode_editar ? 'ok' : 'claro' %>"><%= c.pode_editar ? 'vê e edita' : 'só vê' %></span></li><% } %>
+  </ul>
+  <% } %>
   <% } %>
   <h2>Alterar senha</h2>
   <form method="post" action="/conta/senha" class="form">

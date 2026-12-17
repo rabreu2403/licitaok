@@ -117,8 +117,14 @@ router.get('/conta', requireLogin, async (req, res, next) => {
 });
 
 // Minha conta → CNPJs em que o usuário está habilitado (limita a escolha ao acompanhar um edital).
+// Só o administrador altera (ele mesmo, aqui; os demais em Usuários): os CNPJs limitam o que cada um vê no Acompanhamento.
 router.post('/conta/cnpjs', requireLogin, async (req, res, next) => {
   try {
+    if (req.user.role !== 'admin') {
+      if (req.get('x-requested-with') === 'fetch') return res.status(403).json({ ok: false, mensagem: 'Só o administrador da empresa altera os CNPJs.' });
+      flash(req, 'erro', 'Só o administrador da empresa altera os CNPJs (Usuários).');
+      return res.redirect('/conta#cnpjs');
+    }
     await usuarioCnpjs.definir(req.user.company_id, req.user.id, req.body.cnpj);
     if (req.get('x-requested-with') === 'fetch') return res.json({ ok: true, mensagem: 'Salvo' });
     flash(req, 'ok', 'CNPJs atualizados.');

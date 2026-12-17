@@ -21,7 +21,7 @@
   </form>
 </section>
 <table class="tabela">
-  <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Equipes</th><th>CNPJs habilitados</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+  <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Equipes</th><th title="Marcado: vê os editais acompanhados por esse CNPJ. 'edita': também altera.">CNPJs habilitados</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
   <tbody>
   <% for (const u of usuarios) { %>
     <tr class="<%= u.active ? '' : 'inativo' %>">
@@ -38,9 +38,11 @@
       </td>
       <td>
         <% if (!cnpjs.length) { %><small class="muted">Nenhum CNPJ cadastrado</small><% } else { %>
-        <form method="post" action="/empresa/usuarios/<%= u.id %>/cnpjs" class="equipes-form">
-          <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <% for (const c of cnpjs) { %><label class="check"><input type="checkbox" name="cnpj" value="<%= c.id %>" <%= u.cnpjs.has(c.id) ? 'checked' : '' %>> <%= c.razao_social || formatarCnpj(c.cnpj) %></label><% } %>
+        <form method="post" action="/empresa/usuarios/<%= u.id %>/cnpjs" class="equipes-form cnpjs-nivel">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="_editar" value="1">
+          <% for (const c of cnpjs) { %><div class="cnpj-nivel"><label class="check" title="Vê os editais acompanhados por este CNPJ"><input type="checkbox" name="cnpj" value="<%= c.id %>" <%= u.cnpjs.has(c.id) ? 'checked' : '' %>> <%= c.razao_social || formatarCnpj(c.cnpj) %></label>
+            <label class="check pequeno" title="Também edita os acompanhamentos deste CNPJ (situação, apelido, fluxo, documentos)"><input type="checkbox" name="editar" value="<%= c.id %>" <%= u.cnpjsEditar.has(c.id) ? 'checked' : '' %>> edita</label></div><% } %>
+          <% if (u.role === 'admin') { %><small class="muted">Administrador vê e edita todos os acompanhamentos.</small><% } %>
           <small class="equipes-status" aria-live="polite"></small>
         </form>
         <% } %>

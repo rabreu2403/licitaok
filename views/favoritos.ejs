@@ -21,12 +21,12 @@
 <% for (const it of itens) { %>
   <% const pz = prazo(it.data_encerramento); %>
   <article class="item acomp">
-    <%- include('partials/apelido', { lid: it.id, apelido: it.apelido, sugestao: it.apelidoSugerido }) %>
+    <%- include('partials/apelido', { lid: it.id, apelido: it.apelido, sugestao: it.apelidoSugerido, podeEditar: it.podeEditar }) %>
     <div class="item-topo">
       <% if (it.naoIniciada) { %><span class="tag danger" title="Etapa 1 · Análise Inicial ainda não começou">Análise não iniciada</span><% } else { %><span class="tag fav"><%= STATUS[it.status] %></span><% } %>
       <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
       <span class="tag claro"><%= it.modalidade || '' %></span>
-      <% if (it.cnpj_numero) { %><span class="tag" title="CNPJ do acompanhamento">CNPJ <%= it.cnpj_razao || formatarCnpj(it.cnpj_numero) %></span><% } else { %><span class="tag verificar">Sem CNPJ vinculado</span><% } %>
+      <% if (!it.podeEditar) { %><span class="tag claro" title="Você só tem acesso de leitura aos acompanhamentos deste CNPJ">só leitura</span><% } %><% if (it.cnpj_numero) { %><span class="tag" title="CNPJ do acompanhamento">CNPJ <%= it.cnpj_razao || formatarCnpj(it.cnpj_numero) %></span><% } else { %><span class="tag verificar">Sem CNPJ vinculado</span><% } %>
     </div>
     <h3><a href="/licitacoes/<%= it.id %>"><%= resumo(it.objeto, 220) %></a></h3>
     <p class="muted"><%= it.orgao_nome %> · <%= [it.municipio, it.uf].filter(Boolean).join('/') %> · <%= moeda(it.valor_estimado) %></p>

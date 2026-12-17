@@ -18,6 +18,12 @@
     form.addEventListener('change', (e) => {
       const caixa = e.target;
       if (caixa.type !== 'checkbox') return;
+      // CNPJs (Usuários): "edita" exige ver o CNPJ; tirar o "ver" tira o "edita".
+      if (form.classList.contains('cnpjs-nivel')) {
+        const par = (nome) => form.querySelector(`input[name="${nome}"][value="${caixa.value}"]`);
+        if (caixa.name === 'editar' && caixa.checked && par('cnpj')) par('cnpj').checked = true;
+        if (caixa.name === 'cnpj' && !caixa.checked && par('editar')) par('editar').checked = false;
+      }
       mostrar('salvando', 'Salvando…');
       const corpo = new URLSearchParams(new FormData(form));
       // Envia em ordem: cliques rápidos não se atropelam.

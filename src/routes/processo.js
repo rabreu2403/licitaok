@@ -39,6 +39,22 @@ router.param('lid', async (req, res, next, lid) => {
       flash(req, 'aviso', 'Clique em "Acompanhar" para incluir a licitação no fluxo da empresa.');
       return res.redirect(`/licitacoes/${id(lid)}`);
     }
+    // Só quem está habilitado no CNPJ do acompanhamento vê o fluxo; alterar exige "edita" nesse CNPJ (src/usuarioCnpjs.js).
+    const nivel = await require('../usuarioCnpjs').acesso(req.user, f.cnpj_id);
+    const json = req.get('x-requested-with') === 'fetch' || /application\/json/.test(req.get('accept') || '');
+    if (!nivel) {
+      const msg = 'Este edital é acompanhado por um CNPJ em que você não está habilitado. Peça ao administrador da empresa (Usuários).';
+      if (json) return res.status(403).json({ ok: false, erro: msg, mensagem: msg });
+      flash(req, 'erro', msg);
+      return res.redirect('/favoritos');
+    }
+    if (nivel === 'ver' && !['GET', 'HEAD'].includes(req.method)) {
+      const msg = 'Você só tem acesso de leitura a este acompanhamento (o CNPJ dele está como "só vê" para você).';
+      if (json) return res.status(403).json({ ok: false, erro: msg, mensagem: msg });
+      flash(req, 'erro', msg);
+      return res.redirect(`/processos/${f.licitacao_id}`);
+    }
+    res.locals.somenteLeitura = nivel === 'ver';
     if (!f.apelido) f.apelidoSugerido = require('../apelido').sugerirLocal(f); // acompanhado antes do apelido existir
     req.lic = f;
     await P.garantirFluxo(req.user.company_id, f.licitacao_id);

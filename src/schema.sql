@@ -604,6 +604,8 @@ CREATE TABLE IF NOT EXISTS usuario_cnpjs (
   PRIMARY KEY (user_id, cnpj_id)
 );
 CREATE INDEX IF NOT EXISTS usuario_cnpjs_cnpj ON usuario_cnpjs (cnpj_id);
+-- Nível no CNPJ: com a linha o usuário VÊ os acompanhamentos desse CNPJ; pode_editar = também edita (2026-12-17).
+ALTER TABLE usuario_cnpjs ADD COLUMN IF NOT EXISTS pode_editar BOOLEAN NOT NULL DEFAULT true;
 -- CNPJ pelo qual a empresa acompanha o edital (pode ser trocado depois).
 ALTER TABLE favoritos ADD COLUMN IF NOT EXISTS cnpj_id INTEGER REFERENCES empresa_cnpjs(id) ON DELETE SET NULL;
 -- Apelido curto do edital acompanhado, para a equipe se referir a ele (pode ser trocado a qualquer momento).
