@@ -1,9 +1,11 @@
-<%# Apelido curto do edital acompanhado: aparece em destaque e pode ser trocado por qualquer usuário da empresa.
+<%# Apelido curto do edital acompanhado: aparece em destaque e pode ser trocado por quem edita o acompanhamento.
+    podeEditar: false (ou somenteLeitura na página) esconde o "editar apelido".
     Recebe: lid (id da licitação), apelido (texto ou vazio) e, opcional, sugestao (para quem ainda não tem apelido). %>
 <% const maxAp = locals.APELIDO_MAX || 40; %>
 <div class="apelido-linha" id="apelido-<%= lid %>">
   <% if (apelido) { %><span class="apelido" title="Apelido do edital (como a equipe se refere a ele)"><%= apelido %></span>
   <% } else { %><span class="apelido vazio" title="Este edital ainda não tem apelido">Sem apelido</span><% } %>
+  <% if (locals.podeEditar !== false && !locals.somenteLeitura) { %>
   <details class="apelido-editar">
     <summary class="link"><%= apelido ? '✎ editar apelido' : '✎ dar apelido' %></summary>
     <form method="post" action="/favoritos/<%= lid %>/apelido" class="form inline">
@@ -13,5 +15,6 @@
       <button class="btn sec pequeno">Salvar apelido</button>
     </form>
   </details>
+  <% } %>
 </div>
 <script src="/static/apelido.js" defer></script>

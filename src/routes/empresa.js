@@ -29,8 +29,11 @@ router.get('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => {
     // CNPJs da empresa e em quais cada usuário está habilitado (o administrador vê e altera de todos).
     const { rows: cnpjs } = await db.query('SELECT id, cnpj, razao_social FROM empresa_cnpjs WHERE company_id=$1 ORDER BY razao_social NULLS LAST, id', [req.user.company_id]);
     const { rows: hab } = await db.query(
-      'SELECT uc.user_id, uc.cnpj_id FROM usuario_cnpjs uc JOIN users u ON u.id = uc.user_id WHERE u.company_id = $1', [req.user.company_id]);
-    for (const u of rows) u.cnpjs = new Set(hab.filter((h) => h.user_id === u.id).map((h) => h.cnpj_id));
+      'SELECT uc.user_id, uc.cnpj_id, uc.pode_editar FROM usuario_cnpjs uc JOIN users u ON u.id = uc.user_id WHERE u.company_id = $1', [req.user.company_id]);
+    for (const u of rows) {
+      u.cnpjs = new Set(hab.filter((h) => h.user_id === u.id).map((h) => h.cnpj_id));
+      u.cnpjsEditar = new Set(hab.filter((h) => h.user_id === u.id && h.pode_editar).map((h) => h.cnpj_id));
+    }
     res.render('usuarios', { cnpjs, formatarCnpj: perfil.formatarCnpj, usuarios: rows, novaSenha: req.session.novaSenha || null, emailConfigurado: require('../email').configurado() });
     delete req.session.novaSenha;
   } catch (e) { next(e); }
@@ -85,12 +88,13 @@ router.post('/empresa/usuarios/:id/equipes', requireCompanyAdmin, async (req, re
 });
 
 // CNPJs em que o usuário está habilitado (o administrador altera de qualquer usuário da empresa).
+// cnpj = vê os acompanhamentos desse CNPJ; editar = também edita (o formulário sempre manda o campo _editar).
 router.post('/empresa/usuarios/:id/cnpjs', requireCompanyAdmin, async (req, res, next) => {
   try {
     const u = await alvo(req);
     const viaFetch = req.get('x-requested-with') === 'fetch';
     if (!u) return viaFetch ? res.status(404).json({ ok: false, mensagem: 'Usuário não encontrado.' }) : res.status(404).end();
-    await require('../usuarioCnpjs').definir(req.user.company_id, u.id, req.body.cnpj);
+    await require('../usuarioCnpjs').definir(req.user.company_id, u.id, req.body.cnpj, undefined, req.body._editar ? (req.body.editar || []) : undefined);
     if (viaFetch) return res.json({ ok: true, mensagem: 'Salvo' });
     flash(req, 'ok', `CNPJs de ${u.name} atualizados.`);
     res.redirect('/empresa/usuarios');

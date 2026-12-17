@@ -141,12 +141,17 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     if (!l) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
     if (!l.plataforma) l.plataforma = plataformas.detectar(l); // licitações gravadas antes da coluna existir
     l.diarios = await require('../diarios').daLicitacao(id); // avisos do mesmo edital nos Diários Oficiais
-    const { rows: [fav] } = await db.query(
+    let { rows: [fav] } = await db.query(
       `SELECT f.*, u.name AS autor, e.cnpj AS cnpj_numero, e.razao_social AS cnpj_razao
          FROM favoritos f LEFT JOIN users u ON u.id = f.created_by LEFT JOIN empresa_cnpjs e ON e.id = f.cnpj_id
         WHERE f.company_id=$1 AND f.licitacao_id=$2`, [req.user.company_id, id]);
-    // CNPJs em que o usuário está habilitado: só por eles pode acompanhar (ou trocar o CNPJ do acompanhamento).
-    const meusCnpjs = await usuarioCnpjs.habilitados(req.user.company_id, req.user.id);
+    // Acompanhamento de um CNPJ em que o usuário não está habilitado: ele não vê os dados do acompanhamento
+    // (só a licitação); "só vê": tudo aparece, mas sem editar.
+    const acessoFav = fav ? await usuarioCnpjs.acesso(req.user, fav.cnpj_id) : null;
+    const favOculto = !!fav && !acessoFav;
+    if (favOculto) fav = null;
+    // CNPJs em que o usuário edita: só por eles pode acompanhar (ou trocar o CNPJ do acompanhamento).
+    const meusCnpjs = await usuarioCnpjs.habilitados(req.user.company_id, req.user.id, undefined, { editar: true });
     // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).
     const { rows: notas } = await db.query(
       `SELECT e.id, e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
@@ -184,9 +189,21 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const arqSit = fav ? await AL.situacao(id) : null;
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
-    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia });
+    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia, favOculto, somenteLeitura: acessoFav === 'ver' });
   } catch (e) { next(e); }
 });
+
+// Alterações no acompanhamento exigem "edita" no CNPJ dele (src/usuarioCnpjs.js). Responde e devolve false se não pode.
+async function podeEditarAcomp(req, res, id, json = false) {
+  const nivel = await usuarioCnpjs.acessoEdital(req.user, id);
+  if (nivel === 'editar') return true;
+  const msg = nivel === 'ver'
+    ? 'Você só tem acesso de leitura a este acompanhamento (o CNPJ dele está como "só vê" para você).'
+    : 'Este edital não está sendo acompanhado ou é acompanhado por um CNPJ em que você não está habilitado.';
+  if (json) res.status(403).json({ erro: msg });
+  else { flash(req, 'erro', msg); res.redirect(`/licitacoes/${id}`); }
+  return false;
+}
 
 // ---------- Arquivos do edital guardados (Edital e Termo de Referência) ----------
 router.get('/licitacoes/:id/arquivos/:aid', requireLogin, async (req, res, next) => {
@@ -205,6 +222,7 @@ router.post('/licitacoes/:id/arquivos/baixar', requireLogin, async (req, res, ne
     const id = Number(req.params.id) || 0;
     const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
     if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para baixar e guardar os documentos.'); return res.redirect(`/licitacoes/${id}`); }
+    if (!(await podeEditarAcomp(req, res, id))) return;
     require('../arquivos-licitacao').guardar(id, { forcar: true }).catch((e) => console.error('[arquivos]', e.message));
     flash(req, 'ok', 'Baixando o Edital e o Termo de Referência do PNCP. Atualize a página em alguns segundos.');
     const back = req.get('referer');
@@ -225,6 +243,7 @@ router.post('/licitacoes/:id/arquivos/enviar', requireLogin, (req, res, next) =>
     try {
       const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
       if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para enviar o Termo de Referência.'); return res.redirect(`/licitacoes/${id}`); }
+      if (!(await podeEditarAcomp(req, res, id))) return;
       if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? 'Arquivo maior que 30 MB.' : `Falha no envio: ${err.message}`); return voltarDocs(req, res, id); }
       if (!req.file) { flash(req, 'erro', 'Selecione o arquivo (PDF ou ZIP).'); return voltarDocs(req, res, id); }
       const nome = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
@@ -241,6 +260,7 @@ router.post('/licitacoes/:id/arquivos/:aid/excluir', requireLogin, async (req, r
   try {
     const id = Number(req.params.id) || 0;
     const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
+    if (rows.length && !(await podeEditarAcomp(req, res, id))) return;
     if (rows.length && await require('../arquivos-licitacao').removerEnviado(id, Number(req.params.aid) || 0)) flash(req, 'ok', 'Arquivo removido.');
     voltarDocs(req, res, id);
   } catch (e) { next(e); }
@@ -273,6 +293,7 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
     const back = req.get('referer');
     const voltar = () => res.redirect(back && new URL(back, 'http://x').pathname.startsWith('/') ? back : `/licitacoes/${id}`);
     if (req.body.acao === 'deixar') {
+      if (!(await podeEditarAcomp(req, res, id))) return;
       const { rows: [saiu] } = await db.query('DELETE FROM favoritos WHERE company_id=$1 AND licitacao_id=$2 RETURNING status', [req.user.company_id, id]);
       if (saiu) await statusHistorico.registrar(db, req.user.company_id, id, req.user, saiu.status, 'deixou_de_acompanhar');
       return voltar();
@@ -307,6 +328,7 @@ router.post('/favoritos/:id/cnpj', requireLogin, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id)) return res.status(404).end();
+    if (!(await podeEditarAcomp(req, res, id))) return;
     if (!(await usuarioCnpjs.pode(req.user.company_id, req.user.id, req.body.cnpj_id))) {
       flash(req, 'erro', 'Você só pode vincular o acompanhamento a um CNPJ em que está habilitado (Minha conta).');
     } else {
@@ -327,6 +349,7 @@ router.post('/favoritos/:id/apelido', requireLogin, async (req, res, next) => {
     const apelido = limparApelido(req.body.apelido);
     // Pedido em segundo plano (public/apelido.js): responde em JSON e a página troca o texto na hora, sem recarregar.
     const json = /application\/json/.test(req.get('accept') || '');
+    if (!(await podeEditarAcomp(req, res, id, json))) return;
     if (!apelido) {
       if (json) return res.status(400).json({ erro: 'O apelido não pode ficar vazio.' });
       flash(req, 'erro', 'O apelido não pode ficar vazio.');
@@ -347,8 +370,10 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     const status = STATUS[req.query.status] ? req.query.status : null;
     const values = [req.user.company_id];
     if (status) values.push(status);
+    values.push(req.user.id);
+    const soMeus = usuarioCnpjs.filtroSql(req.user, 'f', values.length); // só editais dos CNPJs habilitados do usuário
     const { rows } = await db.query(
-      `SELECT f.status, f.notas, f.apelido, l.unidade_nome, (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
+      `SELECT f.status, f.notas, f.apelido, f.cnpj_id, l.unidade_nome, (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
               l.valor_estimado, l.data_encerramento, l.modalidade,
               (SELECT count(*) FILTER (WHERE e.status = 'concluida') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS feitas,
               (SELECT nullif(count(*) FILTER (WHERE e.status <> 'nao_aplica'), 0) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS total_etapas,
@@ -361,10 +386,12 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
                               LEFT JOIN users hu ON hu.id = h.user_id
                              WHERE h.company_id = f.company_id AND h.licitacao_id = f.licitacao_id AND h.para = f.status
                              ORDER BY h.criado_em DESC, h.id DESC LIMIT 1) sh ON true
-        WHERE f.company_id = $1 ${status ? 'AND f.status = $2' : `AND f.status NOT IN ('ganhou','perdeu','descartada')`}
+        WHERE f.company_id = $1 ${status ? 'AND f.status = $2' : `AND f.status NOT IN ('ganhou','perdeu','descartada')`} ${soMeus}
         ORDER BY l.data_encerramento ASC NULLS LAST`, values);
     const { etapaAtual } = require('../processo');
+    const meus = new Map((await usuarioCnpjs.habilitados(req.user.company_id, req.user.id)).map((c) => [c.id, c]));
     for (const r of rows) {
+      r.podeEditar = usuarioCnpjs.nivel(req.user, r.cnpj_id, meus.get(r.cnpj_id)) === 'editar';
       r.pct = r.total_etapas ? Math.round((r.feitas / r.total_etapas) * 100) : 0;
       r.atual = etapaAtual(r);
       if (!r.apelido) r.apelidoSugerido = AP.sugerirLocal(r); // edital acompanhado antes do apelido existir
@@ -373,7 +400,7 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     }
     rows.sort((a, b) => Number(b.naoIniciada) - Number(a.naoIniciada)); // estável: mantém a ordem por encerramento
     // Quantidade em cada aba (todas as abas, não só a aberta). "Todas em acompanhamento" soma só as ativas, como a lista dela.
-    const { rows: grupos } = await db.query('SELECT status, count(*)::int AS n FROM favoritos WHERE company_id = $1 GROUP BY status', [req.user.company_id]);
+    const { rows: grupos } = await db.query(`SELECT status, count(*)::int AS n FROM favoritos f WHERE company_id = $1 ${usuarioCnpjs.filtroSql(req.user, 'f', 2)} GROUP BY status`, [req.user.company_id, req.user.id]);
     const qtdPorStatus = Object.fromEntries(Object.keys(STATUS).map((k) => [k, 0]));
     let qtdTodas = 0;
     for (const g of grupos) { if (!ENCERRADOS.includes(g.status)) qtdTodas += g.n; if (g.status in qtdPorStatus) qtdPorStatus[g.status] = g.n; }
@@ -411,6 +438,7 @@ router.get('/favoritos/whatsapp', requireLogin, async (req, res, next) => {
 
 router.post('/favoritos/:id', requireLogin, async (req, res, next) => {
   try {
+    if (!(await podeEditarAcomp(req, res, Number(req.params.id) || 0))) return;
     const status = STATUS[req.body.status] ? req.body.status : 'em_analise';
     // Lê a situação anterior e grava na mesma instrução, para o histórico saber de qual para qual mudou.
     const { rows: [ant] } = await db.query(
@@ -676,7 +704,7 @@ async function contador(req, res, next) {
   if (req.method !== 'GET') { novas.limpar(req.user.company_id); return next(); }
   if (!ehPagina(req)) return next();
   try {
-    const { rows: [r] } = await db.query("SELECT count(*)::int AS n FROM favoritos WHERE company_id = $1 AND status <> 'descartada'", [req.user.company_id]);
+    const { rows: [r] } = await db.query(`SELECT count(*)::int AS n FROM favoritos f WHERE company_id = $1 AND status <> 'descartada' ${usuarioCnpjs.filtroSql(req.user, 'f', 2)}`, [req.user.company_id, req.user.id]);
     res.locals.emAcompanhamento = r.n;
     try { res.locals.licitacoesNovas = await novas.contar(req.user.company_id); } catch (e) { console.error('[menu] licitações novas:', e.message); }
     next();

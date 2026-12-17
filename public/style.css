@@ -239,6 +239,10 @@ details.multi .opcoes.a-direita { left: auto; right: 0; }
 .equipes-form { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
 .equipes-form .check, .equipes-check .check { display: flex; gap: .3rem; align-items: center; font-weight: 400; }
 .equipes-form input, .equipes-check input { width: auto; }
+.cnpj-nivel { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.cnpj-nivel .check.pequeno { font-size: .78rem; color: var(--muted); }
+.so-leitura { opacity: .6; }
+.somente-leitura-aviso { border-left: 4px solid var(--warn); }
 @media (max-width: 760px) { .equipe-bid { grid-template-columns: 1fr; } }
 
 [hidden] { display: none !important; }
