@@ -45,7 +45,7 @@ function enxuto(item) {
 }
 
 /** Retrato do trabalho atual do agente, para ele responder sobre fatos e não inventar. */
-async function retrato(companyId, codigo) {
+async function retrato(companyId, codigo, user = null) {
   const mod = {
     alana: './agente-alana', machado: './agente-machado', precificador: './agente-precificador',
     juridico: './agente-juridico', vinicius: './agente-vinicius', gerente: './agente-gerente',
@@ -59,6 +59,8 @@ async function retrato(companyId, codigo) {
     if (codigo === 'gerente') itens = await M.painel(companyId);
     else if (codigo === 'vinicius') itens = await M.editaisAcompanhados(companyId);
     else if (typeof M.listar === 'function') itens = await M.listar(companyId, 'aguardando');
+    // Editais de CNPJ em que a pessoa não está habilitada ficam de fora (o agente não comenta sobre eles).
+    if (user) itens = require('./usuarioCnpjs').semOcultos(itens, await require('./usuarioCnpjs').editaisOcultos({ ...user, company_id: companyId }));
     itens = (itens || []).slice(0, 12).map(enxuto).filter((x) => Object.keys(x).length);
     if (itens.length) partes.push(`Itens em andamento (até 12): ${JSON.stringify(itens)}`);
   } catch { /* sem itens */ }
@@ -71,6 +73,7 @@ function sistema(ag, ctx, user) {
     T.instrucao(ag),
     `Você está conversando com ${user.name} pelo chat do seu cartão no LicitaOK. Hoje é ${hoje}.`,
     'Responda em português do Brasil, curto e direto (no máximo uns 8 parágrafos curtos ou uma lista). Use só os dados abaixo e o que a pessoa disser; se não souber, diga que não sabe e onde a pessoa pode ver no LicitaOK.',
+    'Só fale dos editais que aparecem nos dados abaixo. Se a pessoa perguntar de outro edital acompanhado pela empresa, diga que não tem informação dele para ela (pode ser de uma empresa/CNPJ em que ela não está habilitada) e que o administrador libera o acesso em Usuários.',
     'Neste chat você não aprova, não envia e não altera nada: para agir, indique a tela do LicitaOK (ex.: /time/alana/pareceres) ou a pessoa parceira.',
     ag.parceiro ? `Sua pessoa parceira: ${ag.parceiro.name}.` : 'Você está sem pessoa parceira definida.',
     `Você está ${ag.ativo ? 'ATIVO' : 'PAUSADO'} agora.`,
@@ -103,7 +106,7 @@ async function conversar(companyId, codigo, user, texto) {
   if (uso.n >= LIMITE_DIA) throw Object.assign(new Error(`Limite de ${LIMITE_DIA} perguntas por dia aos agentes. Tente amanhã.`), { publico: true });
 
   const hist = await historico(companyId, codigo, user.id, MANTER);
-  const ctx = await retrato(companyId, codigo);
+  const ctx = await retrato(companyId, codigo, user);
   const A = require('./assistente');
   const pedido = {
     model: modelo('chat_time'),

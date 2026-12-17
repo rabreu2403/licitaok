@@ -85,6 +85,20 @@ const FERRAMENTAS = [
   },
 ];
 
+const SEM_ACESSO_EDITAL = 'SEM ACESSO: este edital é acompanhado por uma empresa (CNPJ) em que a pessoa não está habilitada. Não comente nada sobre o processo (situação, parecer, prazos, preços, documentos, minutas); diga que ela não tem acesso e que o administrador libera em Usuários.';
+
+// Edital sem acesso citado pelo número: o Time pode dizer só qual empresa (CNPJ) acompanha e quem é o Gestor do Bid
+// (regra do Roberto, 2026-12-17). Nada de situação, parecer, prazos ou documentos.
+async function semAcessoComQuem(companyId, lid) {
+  const { rows: [f] } = await db.query(
+    `SELECT ec.razao_social, ec.cnpj, g.name AS gestor FROM favoritos f
+       LEFT JOIN empresa_cnpjs ec ON ec.id = f.cnpj_id LEFT JOIN users g ON g.id = f.gerente_id
+      WHERE f.company_id = $1 AND f.licitacao_id = $2`, [companyId, lid]);
+  if (!f) return SEM_ACESSO_EDITAL;
+  const empresa = f.razao_social || (f.cnpj ? require('./perfil').formatarCnpj(f.cnpj) : 'empresa não identificada');
+  return `${SEM_ACESSO_EDITAL} O que PODE dizer: o edital ${lid} é acompanhado pela empresa ${empresa}; Gestor do Bid: ${f.gestor || 'não definido'}.`;
+}
+
 async function buscarEditais(companyId, user, inp) {
   const v = [companyId];
   const add = (x) => { v.push(x); return `$${v.length}`; };
@@ -92,6 +106,9 @@ async function buscarEditais(companyId, user, inp) {
   const acomp = !!(inp.acompanhados || inp.situacao);
   if (acomp) w.push('f.licitacao_id IS NOT NULL');
   else w.push('NOT l.oculta');
+  // Acompanhados por CNPJ em que a pessoa não está habilitada não aparecem (src/usuarioCnpjs.js).
+  v.push(user.id);
+  w.push(`TRUE ${require('./usuarioCnpjs').filtroSql(user, 'f', v.length)}`);
   if (inp.situacao && SITUACOES[inp.situacao]) w.push(`f.status = ${add(inp.situacao)}`);
   if (inp.uf) w.push(`l.uf = ${add(String(inp.uf).toUpperCase().slice(0, 2))}`);
   if (inp.abertos) w.push('(l.data_encerramento IS NULL OR l.data_encerramento >= now())');
@@ -119,6 +136,7 @@ async function buscarEditais(companyId, user, inp) {
 
 async function verEdital(companyId, user, inp) {
   const lid = Number(inp.id) || 0;
+  if (!(await require('./usuarioCnpjs').nivelEdital({ ...user, company_id: companyId }, lid))) return { texto: await semAcessoComQuem(companyId, lid), erro: true };
   const { rows: [l] } = await db.query(
     `SELECT l.id, l.numero, l.objeto, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.modalidade, l.valor_estimado,
             l.data_publicacao, l.data_abertura, l.data_encerramento, l.link,
@@ -169,7 +187,8 @@ async function verEdital(companyId, user, inp) {
 }
 
 async function painelGerente(companyId, user, inp) {
-  const lista = await require('./agente-gerente').painel(companyId, { gerenteId: inp.so_meus ? user.id : null });
+  const UC = require('./usuarioCnpjs');
+  const lista = UC.semOcultos(await require('./agente-gerente').painel(companyId, { gerenteId: inp.so_meus ? user.id : null }), await UC.editaisOcultos({ ...user, company_id: companyId }));
   if (!lista.length) return 'Nenhum edital acompanhado em andamento.';
   return JSON.stringify(lista.slice(0, 25).map((r) => ({
     id: r.licitacao_id, apelido: r.apelido, objeto: corta(r.objeto, 120), situacao: SITUACOES[r.status], prazo_propostas: dataBr(r.data_encerramento),
@@ -197,6 +216,9 @@ async function proporAcao(companyId, user, inp, ctx) {
   const lid = Number(inp.id) || 0;
   const l = await nomeEdital(companyId, lid);
   if (!l) return { texto: `Edital ${lid} não existe. Use buscar_editais para achar o id.`, erro: true };
+  const nivel = await require('./usuarioCnpjs').nivelEdital({ ...user, company_id: companyId }, lid);
+  if (!nivel) return { texto: SEM_ACESSO_EDITAL, erro: true };
+  if (nivel === 'ver') return { texto: 'A pessoa só tem acesso de leitura a este edital (CNPJ como "só vê"): não proponha ações nele; explique que o administrador pode liberar "edita" em Usuários.', erro: true };
   const par = {};
   let resumo;
   if (tipo === 'mudar_situacao') {
@@ -256,6 +278,7 @@ async function executar(companyId, user, a) {
   const par = a.parametros || {};
   const l = await nomeEdital(companyId, lid);
   if (!l) return { ok: false, texto: 'O edital não existe mais.' };
+  if ((await require('./usuarioCnpjs').nivelEdital({ ...user, company_id: companyId }, lid)) !== 'editar') return { ok: false, texto: 'Você não tem permissão para alterar este edital (CNPJ do acompanhamento sem "edita" para você).' };
   const telaEdital = `/licitacoes/${lid}`;
   switch (a.tipo) {
     case 'mudar_situacao': {
@@ -369,6 +392,7 @@ function sistema(agentes, user) {
 - Use SÓ dados das ferramentas e da conversa. Antes de falar de um edital, consulte (buscar_editais / ver_edital). Não invente números, prazos nem pareceres. Se não houver, diga que não há.
 - Cite editais com link no formato [apelido ou objeto curto](/licitacoes/ID) e as telas com links do mesmo jeito (ex.: [parecer](/time/alana/parecer/ID)).
 - Nota de aderência vai de 1 a 5 (5 = muito aderente ao perfil da empresa).
+- ACESSO: a pessoa só pode saber dos editais acompanhados pelas empresas (CNPJs) em que está habilitada. As ferramentas já escondem os outros. Se ela citar um edital (pelo número ou id) que ver_edital disser que está SEM ACESSO, informe só qual empresa acompanha e quem é o Gestor do Bid (vêm na resposta da ferramenta) e mais nada do processo (nem situação, parecer, prazo, preço, documentos); diga que o administrador libera o acesso em Usuários.
 
 AÇÕES
 - Para fazer qualquer coisa (mudar situação, acompanhar, pedir parecer, revisão, proposta, minuta ou documentos), use propor_acao. A ação só roda quando a pessoa clicar em Confirmar no cartão que aparece abaixo da sua resposta. Nunca diga que já fez: diga o que vai acontecer ao confirmar.

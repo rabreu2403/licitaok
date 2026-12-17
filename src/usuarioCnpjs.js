@@ -73,4 +73,24 @@ function filtroSql(user, alias, p) {
   return `AND (${alias}.cnpj_id IS NULL OR EXISTS (SELECT 1 FROM usuario_cnpjs ucv WHERE ucv.cnpj_id = ${alias}.cnpj_id AND ucv.user_id = $${p}))`;
 }
 
-module.exports = { daEmpresa, habilitados, definir, pode, ehAdmin, nivel, acesso, acessoEdital, filtroSql };
+// Nível no edital: não acompanhado pela empresa = livre ('editar'); acompanhado = pelo CNPJ do acompanhamento.
+async function nivelEdital(user, licitacaoId, q = db) {
+  const { rows: [f] } = await q.query('SELECT cnpj_id FROM favoritos WHERE company_id = $1 AND licitacao_id = $2', [user.company_id, Number(licitacaoId) || 0]);
+  return f ? acesso(user, f.cnpj_id, q) : 'editar';
+}
+
+// Editais acompanhados que o usuário NÃO pode ver (CNPJ do acompanhamento sem habilitação). Vazio para o administrador.
+// Usado pelo Time de Licitação: os agentes trabalham em tudo, mas não mostram nem comentam esses editais a quem não tem acesso.
+async function editaisOcultos(user, q = db) {
+  if (ehAdmin(user)) return new Set();
+  const { rows } = await q.query(
+    `SELECT f.licitacao_id FROM favoritos f
+      WHERE f.company_id = $1 AND f.cnpj_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM usuario_cnpjs uc WHERE uc.cnpj_id = f.cnpj_id AND uc.user_id = $2)`, [user.company_id, user.id]);
+  return new Set(rows.map((r) => Number(r.licitacao_id)));
+}
+
+// Tira da lista os itens de editais ocultos. campo = nome do id da licitação no item.
+const semOcultos = (lista, ocultos, campo = 'licitacao_id') => (ocultos.size ? (lista || []).filter((x) => !ocultos.has(Number(x && x[campo]))) : lista || []);
+
+module.exports = { daEmpresa, habilitados, definir, pode, ehAdmin, nivel, acesso, acessoEdital, filtroSql, nivelEdital, editaisOcultos, semOcultos };
