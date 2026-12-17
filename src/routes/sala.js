@@ -23,7 +23,7 @@ router.get('/time/sala', async (req, res, next) => {
     if (lid) {
       const { rows: [l] } = await db.query(
         'SELECT l.id, l.objeto, f.apelido FROM licitacoes l LEFT JOIN favoritos f ON f.company_id = $1 AND f.licitacao_id = l.id WHERE l.id = $2', [req.user.company_id, lid]);
-      if (l) inicio = `Sobre o edital ${l.id} (${l.apelido || String(l.objeto || '').slice(0, 60)}): `;
+      if (l && !(await require('../usuarioCnpjs').nivelEdital(req.user, lid))) { /* edital de CNPJ sem acesso: não cita */ } else if (l) inicio = `Sobre o edital ${l.id} (${l.apelido || String(l.objeto || '').slice(0, 60)}): `;
     }
     res.render('time-sala', { agentes, inicio, iaLigada: S.configurado(), LIMITE: S.LIMITE_DIA });
   } catch (e) { next(e); }
