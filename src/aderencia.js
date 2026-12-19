@@ -537,6 +537,34 @@ async function gravar(c, licitacaoId, cnpjId, companyId, { nota, termos, motivo,
   return false;
 }
 
+// Grava as notas de um lote de editais de um CNPJ em 2 consultas (antes era 1 ou 2 por edital: com ~27 mil candidatos
+// por CNPJ, o recálculo do zero levava horas na produção, dez/2026). Mesma regra de gravar(): nota 1 sem "a verificar"
+// e edital marcado como "sem relevância" ficam sem linha. itens = [{ id, nota: {nota, termos, motivo, ...} }].
+// Retorna quantos foram gravados.
+async function gravarLote(c, cnpjId, companyId, itens) {
+  if (!itens.length) return 0;
+  const vale = itens.filter((x) => x.nota.nota >= 2 || x.nota.verificar);
+  let gravados = new Set();
+  if (vale.length) {
+    const dados = vale.map(({ id, nota: n }) => ({ id: String(id), nota: n.nota, termos: n.termos || [], motivo: n.motivo || null,
+      especiais: n.especiais || [], verificar: !!n.verificar, catalogo: n.catalogo || [] }));
+    const { rows } = await c.query(
+      `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo, especiais, verificar, catalogo)
+       SELECT x.id, $2, $3, x.nota, ARRAY(SELECT jsonb_array_elements_text(x.termos)), x.motivo,
+              ARRAY(SELECT jsonb_array_elements_text(x.especiais)), x.verificar, ARRAY(SELECT jsonb_array_elements_text(x.catalogo))
+         FROM jsonb_to_recordset($1::jsonb) AS x(id bigint, nota int, termos jsonb, motivo text, especiais jsonb, verificar boolean, catalogo jsonb)
+        WHERE NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.cnpj_id = $2 AND i.licitacao_id = x.id)
+       ON CONFLICT (licitacao_id, cnpj_id) DO UPDATE SET nota = EXCLUDED.nota, termos = EXCLUDED.termos,
+         motivo = EXCLUDED.motivo, especiais = EXCLUDED.especiais, verificar = EXCLUDED.verificar,
+         catalogo = EXCLUDED.catalogo, calculado_em = now()
+       RETURNING licitacao_id`, [JSON.stringify(dados), cnpjId, companyId]);
+    gravados = new Set(rows.map((r) => String(r.licitacao_id)));
+  }
+  const apagar = itens.map((x) => String(x.id)).filter((id) => !gravados.has(id));
+  if (apagar.length) await c.query('DELETE FROM aderencias WHERE cnpj_id = $1 AND licitacao_id = ANY($2::bigint[])', [cnpjId, apagar]);
+  return gravados.size;
+}
+
 // ----------------------------------------------------------------------------------------------
 const MAX_ACOMPANHADOS = 200; // acompanhados mais recentes que ensinam o perfil (aprendizado positivo)
 const JANELA_DIAS = 60; // ao (re)calcular do zero, considera editais atualizados nos últimos N dias
@@ -720,12 +748,8 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
         [cursor, query],
       );
       if (!rows.length) break;
-      await db.tx(async (c) => {
-        for (const r of rows) {
-          const nota = calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil);
-          if (await gravar(c, r.id, p.cnpjId, p.companyId, nota)) total++;
-        }
-      });
+      const itens = rows.map((r) => ({ id: r.id, nota: calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil) }));
+      total += await db.tx((c) => gravarLote(c, p.cnpjId, p.companyId, itens));
       cursor = rows[rows.length - 1].updated_at;
       maxVisto = cursor;
       if (rows.length < 1000) break;
@@ -822,4 +846,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { gravarLote, acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
