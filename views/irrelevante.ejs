@@ -46,11 +46,12 @@
       <p class="muted"><small>O termo continua no perfil, mas passa a ser tratado como genérico (nota no máximo 2 quando for o único em comum).</small></p>
     <% } %>
     <fieldset class="motivos-irr">
-      <legend><strong>Por que não serve?</strong> <small class="muted">O Catálogo Inteligente aprende com o motivo: toda semana a IA lê os motivos e sugere ajustes no catálogo, que você aceita ou recusa.</small></legend>
-      <% for (const [k, v] of Object.entries(MOTIVOS)) { %><label class="chip"><input type="radio" name="motivo_tipo" value="<%= k %>"> <%= v %></label><% } %>
+      <legend><strong>Por que não serve?</strong> <span class="perigo">*</span> <small class="muted">O Catálogo Inteligente aprende com o motivo: toda semana a IA lê os motivos e sugere ajustes no catálogo, que você aceita ou recusa.</small></legend>
+      <% for (const [k, v] of Object.entries(MOTIVOS)) { %><label class="chip"><input type="radio" name="motivo_tipo" value="<%= k %>" required> <%= v %></label><% } %>
     </fieldset>
-    <label>Comentário (opcional)
+    <label>Comentário (opcional, mas ajuda muito)
       <textarea name="comentario" rows="2" placeholder="Explique em poucas palavras. Ex.: só fazemos manutenção de no-break, não vendemos o equipamento"></textarea></label>
+    <p class="muted"><small>Com o comentário, a IA sugere na hora o ajuste do Perfil que evita editais parecidos. Nada muda sem você aceitar.</small></p>
     <div class="acoes">
       <button class="btn">Confirmar: não é compatível</button>
       <a class="btn sec" href="/licitacoes/<%= l.id %>">Cancelar</a>

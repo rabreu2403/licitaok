@@ -34,6 +34,9 @@
  *
  * Casos de sucesso (catalogo_casos, lidos dos documentos da empresa): edital parecido com um caso ganha +1
  *   (máximo 5) quando já tem produto/serviço confirmado, ou vai para "A verificar" quando não tem.
+ * Editais acompanhados (favoritos em análise, vai participar, proposta enviada, ganhou, perdeu) valem como casos
+ *   automáticos: edital parecido (4+ palavras específicas em comum, semelhança ≥ LIMITE_ACOMPANHADO) ganha +1 ou vai
+ *   para "A verificar". Nunca baixa a nota do perfil.
  *
  * Aprendizado: quando um usuário marca um edital como "sem relevância" para um CNPJ, o sistema
  *   - passa a dar nota 1 a editais parecidos com ele (mesmas palavras no objeto);
@@ -312,10 +315,17 @@ function calcularNota(edital0, perfil) {
   const palavrasEsp = especiaisNoTexto(conjEsp, perfil);
   const listaEsp = palavrasEsp.map((e) => `"${e}"`).join(', ');
   // Casos de sucesso parecidos com o edital (Catálogo Inteligente, etapa 2).
-  const casos = casosNoObjeto(edital, perfil);
-  const txtCasos = casos.length ? `parecido com o caso de sucesso ${casos.map(rotuloCaso).join('; ')}` : '';
+  // Editais que a equipe acompanha também ensinam (aprendizado positivo, dez/2026): um edital parecido sobe +1
+  // ou vai para "A verificar", do mesmo jeito que um caso de sucesso. Nunca baixa a nota do perfil.
+  const sucesso = casosNoObjeto(edital, perfil);
+  const acomp = acompanhadosNoObjeto(edital, perfil);
+  const casos = [...sucesso, ...acomp];
+  const txtCasos = [
+    sucesso.length ? `parecido com o caso de sucesso ${sucesso.map(rotuloCaso).join('; ')}` : '',
+    acomp.length ? `parecido com ${acomp.length > 1 ? 'os editais acompanhados' : 'o edital acompanhado'} ${acomp.map((k) => `"${k.titulo}" (${ROTULO_STATUS[k.status] || k.status})`).join('; ')}` : '',
+  ].filter(Boolean).join(' e ');
   const motivoCasos = casos.length ? ` Também ${txtCasos}.` : '';
-  const nomesCasos = casos.map((k) => `Caso: ${k.titulo}`);
+  const nomesCasos = [...sucesso.map((k) => `Caso: ${k.titulo}`), ...acomp.map((k) => `Acompanhado: ${k.titulo}`)];
   // Palavra especial + produto confirmado: 5+ com estrela (vale mais que a combinação).
   if (palavrasEsp.length && r.notaBase >= 3) {
     return { nota: 5, termos: r.termos, especiais: palavrasEsp, catalogo: [], verificar: false,
@@ -349,6 +359,37 @@ function calcularNota(edital0, perfil) {
       motivo: `${r.motivo}${nota > r.nota ? ' Nota +1:' : ' Também'} ${txtCasos}.` };
   }
   return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], catalogo: [], verificar: false };
+}
+
+const ROTULO_STATUS = { em_analise: 'em análise', vai_participar: 'vai participar', proposta_enviada: 'proposta enviada', ganhou: 'ganhou', perdeu: 'perdeu' };
+
+// Acompanhados parecidos com o edital: dividem com ele 3+ palavras específicas (não genéricas) e a semelhança
+// (Dice) entre as palavras específicas dos dois objetos passa de LIMITE_ACOMPANHADO. O próprio edital não conta.
+// Retorna [{ titulo, status, achados }].
+const LIMITE_ACOMPANHADO = 0.35; // 0,35 e 4 palavras: na simulação de 19/12 pôs em "A verificar" os 2 editais de governança de TI acompanhados que o perfil não achava
+const MIN_COMUNS_ACOMP = 4;
+// Palavras específicas para comparar objetos: tira as da lista fixa e as comuns na base (mais de 2% dos editais).
+// Os termos fracos do usuário continuam valendo aqui: "tecnologia da informação" não basta para dar nota, mas
+// ajuda a dizer que dois editais tratam do mesmo assunto.
+function especificasDe(conj, perfil) {
+  const base = (x) => perfil.genericas && perfil.genericas.has(x) && !(perfil.fracosUsuario && perfil.fracosUsuario.has(x));
+  return new Set([...conj].filter((x) => x.length > 3 && !GENERICAS.has(x) && !STOP.has(x) && !base(x)));
+}
+function acompanhadosNoObjeto(edital, perfil) {
+  const lista = perfil.acompanhados || [];
+  if (!lista.length) return [];
+  const obj = especificasDe(radicais(edital.objeto), perfil);
+  if (obj.size < MIN_COMUNS_ACOMP) return [];
+  const out = [];
+  for (const k of lista) {
+    if (edital.id != null && String(k.licitacaoId) === String(edital.id)) continue;
+    const esp = especificasDe(k.radicais, perfil);
+    const comuns = [...esp].filter((x) => obj.has(x));
+    if (comuns.length >= MIN_COMUNS_ACOMP && (2 * comuns.length) / (esp.size + obj.size) >= LIMITE_ACOMPANHADO) {
+      out.push({ titulo: k.titulo, status: k.status, achados: [], semelhanca: (2 * comuns.length) / (esp.size + obj.size) });
+    }
+  }
+  return out.sort((a, b) => b.semelhanca - a.semelhanca).slice(0, 2);
 }
 
 const rotuloCaso = (k) => `"${k.titulo}"${[k.orgao, k.ano].filter(Boolean).length ? ` (${[k.orgao, k.ano].filter(Boolean).join(', ')})` : ''}`;
@@ -493,6 +534,7 @@ async function gravar(c, licitacaoId, cnpjId, companyId, { nota, termos, motivo,
 }
 
 // ----------------------------------------------------------------------------------------------
+const MAX_ACOMPANHADOS = 200; // acompanhados mais recentes que ensinam o perfil (aprendizado positivo)
 const JANELA_DIAS = 60; // ao (re)calcular do zero, considera editais atualizados nos últimos N dias
 
 async function carregarPerfis(companyId) {
@@ -505,7 +547,12 @@ async function carregarPerfis(companyId) {
             (SELECT coalesce(json_agg(json_build_object('nome', ci.nome, 'sinonimos', ci.sinonimos, 'status', ci.status, 'origem', ci.origem) ORDER BY ci.id), '[]')
                FROM catalogo_itens ci WHERE ci.cnpj_id = e.id AND ci.status <> 'recusado') AS catalogo,
             (SELECT coalesce(json_agg(json_build_object('titulo', k.titulo, 'orgao', k.orgao, 'ano', k.ano, 'objeto', k.objeto, 'termos', k.termos) ORDER BY k.id), '[]')
-               FROM catalogo_casos k WHERE k.cnpj_id = e.id AND k.ativo) AS casos
+               FROM catalogo_casos k WHERE k.cnpj_id = e.id AND k.ativo) AS casos,
+            (SELECT coalesce(json_agg(json_build_object('id', x.licitacao_id, 'objeto', x.objeto, 'status', x.status) ORDER BY x.licitacao_id), '[]')
+               FROM (SELECT f.licitacao_id, l.objeto, f.status FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
+                      WHERE f.company_id = e.company_id -- todos os CNPJs: a empresa decidiu acompanhar
+                        AND f.status IN ('em_analise', 'vai_participar', 'proposta_enviada', 'ganhou', 'perdeu')
+                      ORDER BY f.created_at DESC LIMIT ${MAX_ACOMPANHADOS}) x) AS acompanhados
        FROM empresa_cnpjs e JOIN companies c ON c.id = e.company_id
       ${companyId ? 'WHERE e.company_id = $1' : ''}`,
     companyId ? [companyId] : [],
@@ -528,6 +575,9 @@ async function carregarPerfis(companyId) {
         combinacoes: r.palavras_combinadas || [],
         // Casos de sucesso (etapa 2): edital parecido ganha +1 ou vai para "A verificar".
         casos: (r.casos || []).map((k) => ({ ...k, termos: k.termos || [], radicais: radicais(k.objeto) })),
+        // Editais acompanhados (aprendizado positivo): parecidos sobem +1 ou vão para "A verificar".
+        acompanhados: (r.acompanhados || []).filter((k) => k.objeto).map((k) => ({
+          licitacaoId: k.id, status: k.status, titulo: String(k.objeto).replace(/\s+/g, ' ').slice(0, 90), objeto: k.objeto, radicais: radicais(k.objeto) })),
         // Itens sugeridos (não revisados) que ainda não são produto/serviço confirmado.
         catalogoSugerido: cat.filter((i) => i.status === 'sugerido' && !jaConta.has(sem(i.nome)))
           .map((i) => ({ nome: i.nome, sinonimos: i.sinonimos || [], origem: i.origem })),
@@ -586,7 +636,7 @@ async function marcarGenericas(perfis) {
 marcarGenericas.esquecer = () => { totalBase = null; proporcoes.clear(); };
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
-const VERSAO_REGRA = 7; // 7: expressões e combinações só valem com as palavras perto umas das outras
+const VERSAO_REGRA = 8; // 7: expressões e combinações só valem com as palavras perto; 8: acompanhados parecidos ensinam
 
 // Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
 // Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos
@@ -601,6 +651,7 @@ function assinatura(perfil) {
     especiais: ord(perfil.especiais), combinacoes: ord(perfil.combinacoes),
     catalogo: ord((perfil.catalogoSugerido || []).map((i) => [i.nome, ...i.sinonimos].join('|'))),
     casos: ord((perfil.casos || []).map((k) => [k.titulo, k.objeto, ...k.termos].join('|'))),
+    acompanhados: ord((perfil.acompanhados || []).map((k) => `${k.licitacaoId}|${k.status}`)),
     licitante: perfil.licitante ? [ord(perfil.licitante.classificacoes), ord(perfil.licitante.esferas), ord(perfil.licitante.administracoes)] : null,
   };
   return require('crypto').createHash('sha1').update(JSON.stringify(dados)).digest('hex');
@@ -623,7 +674,9 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
     const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens), ...p.perfil.combinacoes.flatMap(tokens),
       ...(p.perfil.catalogoSugerido || []).flatMap((i) => [i.nome, ...i.sinonimos]).flatMap(tokens),
       // Casos de sucesso: expressões e palavras específicas do objeto do caso.
-      ...(p.perfil.casos || []).flatMap((k) => [...k.termos.flatMap(tokens), ...tokens(k.objeto).filter((w) => w.length > 3 && !GENERICAS.has(w))])])];
+      ...(p.perfil.casos || []).flatMap((k) => [...k.termos.flatMap(tokens), ...tokens(k.objeto).filter((w) => w.length > 3 && !GENERICAS.has(w))]),
+      // Acompanhados: palavras específicas do objeto (para achar editais parecidos que o perfil não acha).
+      ...(p.perfil.acompanhados || []).flatMap((k) => tokens(k.objeto).filter((w) => w.length > 3 && !GENERICAS.has(w) && !(p.perfil.genericas && p.perfil.genericas.has(raiz(w)))))])];
     if (!palavras.length) {
       // Perfil sem palavras: nenhuma nota antiga pode continuar valendo.
       await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
@@ -732,7 +785,7 @@ async function explicar(companyId, licitacaoId) {
   if (!l) return out;
   const perfis = await carregarPerfis(companyId);
   await marcarGenericas(perfis);
-  const ed = { ...l, licitante: { classificacao: l.classificacao, esfera: l.esfera, administracao: l.administracao } };
+  const ed = { ...l, id: licitacaoId, licitante: { classificacao: l.classificacao, esfera: l.esfera, administracao: l.administracao } };
   for (const p of perfis) out.set(p.cnpjId, { ...calcularNota(ed, p.perfil), perfil: p.perfil });
   return out;
 }
@@ -765,4 +818,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
