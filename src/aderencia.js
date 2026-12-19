@@ -117,8 +117,12 @@ const raiz = (w) => {
   return s;
 };
 
+// Siglas curtas que viram as palavras por extenso (no perfil e no edital, do mesmo jeito). Antes "TI" (2 letras)
+// era descartado, e "governança de TI" virava só "governança": dava nota 4 a cursos e congressos de governança
+// (dez/2026). Agora "governança de TI" e "governança de tecnologia da informação" casam entre si e nada mais.
+const SIGLAS = { ti: ['tecnologia', 'informacao'], tic: ['tecnologia', 'informacao', 'comunicacao'] };
 function tokens(texto) {
-  return sem(texto).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
+  return sem(texto).split(/[^a-z0-9]+/).flatMap((w) => SIGLAS[w] || [w]).filter((w) => w.length > 2 && !STOP.has(w));
 }
 // Conjunto de radicais do texto (para comparação tolerante a plural/gênero: "notebooks" ~ "notebook").
 function radicais(texto) {
@@ -636,7 +640,7 @@ async function marcarGenericas(perfis) {
 marcarGenericas.esquecer = () => { totalBase = null; proporcoes.clear(); };
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
-const VERSAO_REGRA = 8; // 7: expressões e combinações só valem com as palavras perto; 8: acompanhados parecidos ensinam
+const VERSAO_REGRA = 8; // 7: expressões e combinações só valem com as palavras perto; 8: acompanhados parecidos ensinam e "TI" = tecnologia da informação
 
 // Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
 // Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos

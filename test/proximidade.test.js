@@ -51,3 +51,10 @@ test('janelaMinima', () => {
   assert.equal(janelaMinima(['a', 'x', 'b', 'a', 'c'], ['a', 'b', 'c']), 3);
   assert.equal(janelaMinima(['a', 'x'], ['a', 'b']), Infinity);
 });
+
+test('"TI" vale "tecnologia da informação": governança de TI não casa curso de governança', () => {
+  const P = { ...base, palavras: ['governança de TI'] };
+  assert.equal(calcularNota({ objeto: 'Curso de Aperfeiçoamento da Governança dos Investimentos' }, P).nota, 1);
+  assert.equal(calcularNota({ objeto: 'Serviços de governança de Tecnologia da Informação' }, P).nota, 5);
+  assert.equal(calcularNota({ objeto: 'Apoio à governança de TIC' }, P).nota, 5);
+});
