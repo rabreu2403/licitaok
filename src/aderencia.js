@@ -7,7 +7,8 @@
  * "projetos", "oficinas") não bastam sozinhas para dar nota alta.
  *
  *   5  Aderência máxima: o objeto contém um produto/serviço composto (2+ palavras, ex.: "manutenção
- *      predial") ou 2+ produtos/serviços diferentes — sempre com pelo menos uma palavra específica.
+ *      predial") escrito junto (na ordem, até 3 palavras no meio) ou 2+ produtos/serviços diferentes — sempre
+ *      com pelo menos uma palavra específica. Expressão com as palavras espalhadas pelo objeto vale 3.
  *   4  Alta: o objeto contém um produto/serviço de uma palavra específica (ex.: "notebook").
  *   3  Média: o produto/serviço aparece só nas informações complementares, ou o objeto contém
  *      parte relevante (2+ palavras específicas) de um produto/serviço composto, ou o objeto contém
@@ -154,13 +155,52 @@ function especiaisNoTexto(conj, perfil) {
 function partesCombinacao(linha) {
   return String(linha || '').split('&').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
-function combinacoesNoTexto(conj, perfil) {
+// As partes precisam estar PERTO umas das outras (até JANELA_COMBINACAO palavras do primeiro ao último
+// trecho, no objeto seguido das informações complementares). Antes valia qualquer distância, e
+// "desenvolvimento & software" casava "Subscrições do Software SUSE" por um "desenvolvimento" solto em outro
+// parágrafo: 36 das 106 marcações "sem relevância" (dez/2026) tinham nota 5 por combinação.
+const JANELA_COMBINACAO = 10; // palavras com significado (sem "de", "para" etc.); 10 não tirou nenhum acompanhado (simulação de 19/12)
+function combinacoesNoTexto(conj, perfil, seq = null) {
   return (perfil.combinacoes || []).filter((c) => {
     // Palavras muito comuns (ex.: "materiais", "de") são ignoradas na comparação.
     const partes = partesCombinacao(c).filter((p) => tokens(p).length);
-    return partes.length && partes.every((p) => tokens(p).every((w) => contem(conj, w)));
+    if (!partes.length || !partes.every((p) => tokens(p).every((w) => contem(conj, w)))) return false;
+    return !seq || janelaMinima(seq, partes.flatMap((p) => tokens(p).map(raiz))) <= JANELA_COMBINACAO;
   });
 }
+// Menor trecho da sequência de radicais (em número de palavras) que contém todos os radicais pedidos.
+function janelaMinima(seq, alvos) {
+  const precisa = new Set(alvos);
+  const cont = new Map();
+  let faltam = precisa.size;
+  let melhor = Infinity;
+  let ini = 0;
+  for (let fim = 0; fim < seq.length; fim++) {
+    const x = seq[fim];
+    if (precisa.has(x)) { cont.set(x, (cont.get(x) || 0) + 1); if (cont.get(x) === 1) faltam--; }
+    while (!faltam) {
+      melhor = Math.min(melhor, fim - ini + 1);
+      const y = seq[ini++];
+      if (precisa.has(y)) { cont.set(y, cont.get(y) - 1); if (!cont.get(y)) faltam++; }
+    }
+  }
+  return melhor;
+}
+// Expressão do perfil escrita junta no texto: as palavras na ordem, com no máximo MAX_ENTRE palavras entre
+// uma e outra ("manutenção corretiva e evolutiva de software" casa "manutenção de software"). Espalhadas pelo
+// objeto ("licenciamento de software, incluindo ... manutenção") não contam como a expressão inteira.
+const MAX_ENTRE = 3;
+function juntas(seq, ws) {
+  const rs = ws.map(raiz);
+  const busca = (i, pos) => {
+    if (i === rs.length) return true;
+    for (let j = pos + 1; j < seq.length && j <= pos + 1 + MAX_ENTRE; j++) if (seq[j] === rs[i] && busca(i + 1, j)) return true;
+    return false;
+  };
+  for (let k = 0; k < seq.length; k++) if (seq[k] === rs[0] && busca(1, k)) return true;
+  return false;
+}
+const sequencia = (texto) => tokens(texto).map(raiz);
 // Normaliza a caixa do Perfil: uma regra por linha, partes separadas por " & ".
 function parseCombinacoes(texto) {
   const vistas = new Set();
@@ -258,7 +298,7 @@ function calcularNota(edital0, perfil) {
     objeto_original: edital0.objeto || '', informacao_complementar_original: edital0.informacao_complementar || '',
     objeto_limpo: limpoObj, informacao_complementar_limpo: limpoInfo };
   const conj = new Set([...radicais(edital.objeto), ...radicais(edital.informacao_complementar)]);
-  const combos = combinacoesNoTexto(conj, perfil);
+  const combos = combinacoesNoTexto(conj, perfil, [...sequencia(edital.objeto), ...sequencia(edital.informacao_complementar)]);
   let r = calcularBase(edital, perfil);
   // Combinação de palavras prevalece sobre as palavras excluídas (do Perfil ou vindas de "sem relevância"),
   // pedido do Roberto. Perfil do licitante e editais parecidos com um marcado como sem relevância continuam valendo.
@@ -356,6 +396,7 @@ function catalogoNoObjeto(edital, perfil) {
 
 function calcularBase(edital, perfil) {
   const obj = radicais(edital.objeto);
+  const seqObj = sequencia(edital.objeto);
   // Exclusões e "parecida com rejeitada" olham o texto completo (inclusive o nome do órgão).
   const objCompleto = radicais(edital.objeto_completo ?? edital.objeto_original ?? edital.objeto);
   const info = radicais(edital.informacao_complementar);
@@ -384,7 +425,11 @@ function calcularBase(edital, perfil) {
     const especificas = l.ws.filter((w) => !generica(w, perfil));
     const achadas = l.ws.filter((w) => contem(obj, w));
     const achadasEsp = especificas.filter((w) => contem(obj, w));
-    if (achadas.length === l.ws.length) {
+    // Expressão de 2+ palavras espalhada pelo objeto vale como "parte" (nota 3), não como a expressão inteira.
+    if (achadas.length === l.ws.length && l.ws.length >= 2 && !juntas(seqObj, l.ws)) {
+      if (achadasEsp.length) parcial.push(l);
+      else fracas.push(l);
+    } else if (achadas.length === l.ws.length) {
       if (achadasEsp.length) noObjeto.push(l);
       else if (l.ws.length >= 2 && l.ws.some((w) => genericaDaBase(w, perfil))
         && !l.ws.some((w) => perfil.fracosUsuario && perfil.fracosUsuario.has(raiz(w)))) frases.push(l);
@@ -541,7 +586,7 @@ async function marcarGenericas(perfis) {
 marcarGenericas.esquecer = () => { totalBase = null; proporcoes.clear(); };
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
-const VERSAO_REGRA = 6; // 6: edital marcado "sem relevância" nunca fica com nota gravada
+const VERSAO_REGRA = 7; // 7: expressões e combinações só valem com as palavras perto umas das outras
 
 // Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
 // Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos
@@ -720,4 +765,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

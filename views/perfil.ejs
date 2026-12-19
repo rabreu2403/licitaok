@@ -13,6 +13,10 @@
   <div><strong>◆ Catálogo Inteligente</strong> <span class="muted">A IA monta, para cada CNPJ, os produtos e serviços concretos a partir das atividades (CNAE) e do site. Itens ainda não revisados mandam editais para "A verificar" em vez de deixá-los sumir.</span></div>
   <a class="btn" href="/empresa/catalogo">Abrir o catálogo</a>
 </div>
+<div class="card linha ass-chamada">
+  <div><strong>◎ Acerto da seleção</strong> <span class="muted">Por CNPJ e por regra, quantos editais com nota foram acompanhados e quantos foram marcados "sem relevância", e quais acompanhados o perfil não achou.</span></div>
+  <a class="btn" href="/empresa/perfil/acerto">Ver o acerto</a>
+</div>
 <section class="card" id="cnpjs">
   <h2>CNPJs participantes</h2>
   <% if (pendentes) { %><div class="flash aviso">Consultando CNPJs na Receita Federal… atualize a página em alguns segundos.</div><% } %>
@@ -76,7 +80,7 @@
 
 <section class="card" id="combinacoes">
   <h2>Combinações de palavras</h2>
-  <p class="muted">Uma combinação por linha, com as palavras separadas por <strong>&amp;</strong>. A linha vale quando <strong>todas</strong> as palavras dela aparecem no texto do edital (objeto ou informações complementares), em qualquer ordem e sem precisar estarem próximas. Cada linha é independente das outras. Quando uma linha bate, o edital recebe <strong>nota 5</strong> (mesmo sem produto/serviço confirmado). A combinação <strong>prevalece sobre as palavras excluídas</strong>, inclusive as que vieram de editais marcados como "sem relevância"; o perfil do licitante e os editais marcados como "sem relevância" (e os muito parecidos com eles) continuam com nota 1. A explicação da nota mostra qual linha casou.</p>
+  <p class="muted">Uma combinação por linha, com as palavras separadas por <strong>&amp;</strong>. A linha vale quando <strong>todas</strong> as palavras dela aparecem no texto do edital (objeto ou informações complementares), em qualquer ordem, mas <strong>perto umas das outras</strong> (no máximo 10 palavras com significado do primeiro ao último trecho; "de", "para" e parecidas não contam). Palavras soltas em partes distantes do texto não valem. Cada linha é independente das outras. Quando uma linha bate, o edital recebe <strong>nota 5</strong> (mesmo sem produto/serviço confirmado). A combinação <strong>prevalece sobre as palavras excluídas</strong>, inclusive as que vieram de editais marcados como "sem relevância"; o perfil do licitante e os editais marcados como "sem relevância" (e os muito parecidos com eles) continuam com nota 1. A explicação da nota mostra qual linha casou.</p>
   <form method="post" action="/empresa/perfil/combinacoes" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <textarea name="palavras_combinadas" rows="4" placeholder="Ex.: switch &amp; gerenciável &amp; PoE&#10;merenda &amp; agricultura familiar&#10;manutenção &amp; ar condicionado &amp; hospital"><%= (empresa.palavras_combinadas || []).join('\n') %></textarea>

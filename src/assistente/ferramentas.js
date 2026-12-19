@@ -57,7 +57,7 @@ const DEFINICOES = [
 - "cnpj": produtos/serviços de UM CNPJ (precisa cnpj_id). É a lista principal: dá nota 4 (uma palavra específica) ou 5 (expressão de 2+ palavras ou 2+ produtos) quando aparece no objeto.
 - "empresa": produtos/serviços que valem para todos os CNPJs.
 - "especiais": palavras que, junto com um produto confirmado, dão nota 5+ (estrela) e alerta; sozinhas mandam o edital para "A verificar".
-- "combinacoes": regras com & (ex.: "locação & veículos"): o edital precisa ter todas as partes; prevalece sobre palavras excluídas.
+- "combinacoes": regras com & (ex.: "locação & veículos"): o edital precisa ter todas as partes, perto umas das outras (até 10 palavras); prevalece sobre palavras excluídas.
 - "excluidas": edital com essa palavra recebe nota 1 (valem para a empresa toda).
 - "termos_fracos": palavras de um CNPJ (precisa cnpj_id) que sozinhas não bastam para nota alta.`,
     input_schema: obj({
