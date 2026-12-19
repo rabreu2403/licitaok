@@ -1,0 +1,26 @@
+<%- include('partials/header', { titulo: 'Sugestões da IA' }) %>
+<h1>Marcação salva. A IA sugere estes ajustes</h1>
+<p class="muted">A partir do seu comentário, a IA propõe o que mudar no Perfil para não aparecerem editais parecidos. Nada muda sem você aceitar. As que você não decidir agora ficam no <a href="/empresa/assistente">Assistente</a>.</p>
+<section class="card">
+  <% for (const s of sugestoes) { %>
+  <div class="ass-cartao st-<%= s.status %>" data-sugestao="<%= s.id %>">
+    <div class="ass-cartao-txt">
+      <strong><%= s.descricao %></strong>
+      <% if (s.motivo) { %><small class="muted"><%= s.motivo %></small><% } %>
+    </div>
+    <% if (s.status === 'pendente') { %>
+    <div class="ass-cartao-acoes">
+      <form method="post" action="/empresa/assistente/sugestoes/<%= s.id %>/aceitar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Aceitar</button></form>
+      <form method="post" action="/empresa/assistente/sugestoes/<%= s.id %>/recusar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Recusar</button></form>
+    </div>
+    <% } else { %>
+    <div class="ass-cartao-acoes"><span class="tag"><%= s.status === 'aceita' ? '✓ Aceita' : '✕ Recusada' %></span></div>
+    <% } %>
+  </div>
+  <% } %>
+  <div class="acoes">
+    <a class="btn" href="<%= voltar %>">Continuar</a>
+    <% if (licitacaoId) { %><a class="btn sec" href="/licitacoes/<%= licitacaoId %>">Voltar ao edital</a><% } %>
+  </div>
+</section>
+<%- include('partials/footer') %>

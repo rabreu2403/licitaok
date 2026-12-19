@@ -593,6 +593,8 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
     // Motivo escolhido (Catálogo Inteligente, etapa 3): a revisão semanal da IA aprende com ele.
     const MOTIVOS = require('../catalogo-inteligente').MOTIVOS_IRRELEVANTE;
     const motivoTipo = MOTIVOS[req.body.motivo_tipo] ? req.body.motivo_tipo : null;
+    // Motivo obrigatório ao marcar CNPJs (dez/2026): 38 de 106 marcações estavam sem motivo, e a IA aprende com ele.
+    if (cnpjs.length && !motivoTipo) { flash(req, 'erro', 'Escolha por que este edital não serve (um clique em "Por que não serve?").'); return res.redirect(`/licitacoes/${id}/irrelevante`); }
     const historico = require('../historico');
     const { rows: [antes] } = await db.query('SELECT palavras_excluir FROM companies WHERE id=$1', [req.user.company_id]);
     const { rows: jaMarcados } = await db.query('SELECT cnpj_id FROM irrelevantes WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
@@ -643,9 +645,33 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
     if (excluir.length) partes.push(`editais com ${excluir.map((t) => `"${t}"`).join(', ')} são excluídos (veja em Perfil → Palavras excluídas)`);
     if (!cnpjs.length) partes.shift(); // só palavras de exclusão
     flash(req, 'ok', `Obrigado! Aprendido${cnpjs.length ? ` para ${cnpjs.length} CNPJ(s)` : ''}: ${partes.join('; ')}. As notas estão sendo recalculadas.`);
-    // Volta para a busca de onde o usuário veio (mesmos filtros), ou para a lista padrão.
-    const busca = req.session.ultimaBusca;
-    res.redirect(typeof busca === 'string' && /^\/licitacoes(\?|$)/.test(busca) ? busca : '/licitacoes');
+    // Comentário vira sugestão na hora: a IA (modelo barato) propõe ajustes do Perfil, que o usuário aceita ou recusa
+    // na tela seguinte. Se a IA demorar, as sugestões ficam no Assistente.
+    if (comentario && cnpjs.length) {
+      const sugestoes = await require('../marcacao-ia').sugerirComPrazo({
+        companyId: req.user.company_id, userId: req.user.id, cnpjIds: cnpjs.map((k) => k.id), objeto: l.objeto,
+        comentario, motivoTipo, motivoAnterior: (cnpjs.find((k) => k.motivo) || {}).motivo || null,
+      });
+      if (sugestoes && sugestoes.length) return res.redirect(`/licitacoes/${id}/irrelevante/sugestoes?ids=${sugestoes.map((x) => x.id).join(',')}`);
+    }
+    res.redirect(voltarParaBusca(req));
+  } catch (e) { next(e); }
+});
+
+// Volta para a busca de onde o usuário veio (mesmos filtros), ou para a lista padrão.
+function voltarParaBusca(req) {
+  const busca = req.session.ultimaBusca;
+  return typeof busca === 'string' && /^\/licitacoes(\?|$)/.test(busca) ? busca : '/licitacoes';
+}
+
+// Sugestões da IA a partir do comentário da marcação "sem relevância" (aceitar/recusar usa a rota do Assistente).
+router.get('/licitacoes/:id/irrelevante/sugestoes', requireLogin, async (req, res, next) => {
+  try {
+    const ids = String(req.query.ids || '').split(',').map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 10);
+    const { rows: sugestoes } = await db.query(
+      "SELECT * FROM perfil_sugestoes WHERE company_id = $1 AND id = ANY($2::int[]) AND origem = 'marcacao' ORDER BY id", [req.user.company_id, ids]);
+    if (!sugestoes.length) return res.redirect(voltarParaBusca(req));
+    res.render('irrelevante-sugestoes', { sugestoes, licitacaoId: Number(req.params.id) || null, voltar: voltarParaBusca(req) });
   } catch (e) { next(e); }
 });
 

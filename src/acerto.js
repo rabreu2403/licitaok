@@ -17,6 +17,7 @@ const db = require('./db');
 const REGRAS = [
   ['especial', 'Palavra especial (⭐ 5+)', (m) => /^⭐/.test(m)],
   ['combinacao', 'Combinação de palavras', (m) => /^Nota 5: combinação/.test(m)],
+  ['acompanhado', 'Parecido com acompanhado', (m) => /^A ser verificado: parecido com (o edital acompanhado|os editais acompanhados)/.test(m)],
   ['verificar', 'A verificar', (m) => /^A ser verificado/.test(m)],
   ['dois', '2+ produtos/serviços', (m) => /produtos\/serviços do CNPJ/.test(m)],
   ['expressao', 'Expressão completa', (m) => /por completo/.test(m)],
