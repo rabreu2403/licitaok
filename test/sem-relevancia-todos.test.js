@@ -23,7 +23,7 @@ test('banco: recálculo que começou antes da marcação não grava nota em edit
   // Perfil carregado ANTES da marcação (como num recálculo longo em andamento).
   const perfis = await aderencia.carregarPerfis(c.id);
   const nota = aderencia.calcularNota({ objeto, orgao_nome: 'Prefeitura', licitante: {} }, perfis[0].perfil);
-  assert.strictEqual(nota.nota, 5);
+  assert.ok(nota.nota >= 3); // era 5; desde a VERSAO_REGRA 7 a expressão espalhada ("software ... manutenção") vale 3
   // Marca para os dois CNPJs.
   for (const id of [a, b]) {
     await db.query('INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, objeto) VALUES ($1, $2, $3, $4)', [c.id, id, l.id, objeto]);

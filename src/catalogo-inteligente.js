@@ -544,7 +544,7 @@ const ESQUEMA_REVISAO = {
         additionalProperties: false,
         required: ['acao', 'cnpj_id', 'item_id', 'nome', 'termos', 'motivo'],
         properties: {
-          acao: { type: 'string', enum: ['confirmar_item', 'recusar_item', 'incluir_item', 'sinonimos_item', 'palavras_excluidas', 'combinacoes', 'termos_fracos'] },
+          acao: { type: 'string', enum: ['confirmar_item', 'recusar_item', 'incluir_item', 'sinonimos_item', 'produtos_perfil', 'palavras_excluidas', 'combinacoes', 'termos_fracos'] },
           cnpj_id: { type: 'integer' },
           item_id: { type: 'integer' },
           nome: { type: 'string' },
@@ -563,13 +563,17 @@ Como o catálogo funciona:
 - Item sugerido (não revisado): edital que cita vai para "A verificar", sem nota alta.
 - Item recusado: não conta.
 - Caso de sucesso: edital parecido ganha +1 na nota.
-- Palavras excluídas (empresa toda): edital com a palavra recebe nota 1. Combinações com & (ex.: "locação & veículos"): o edital precisa ter todas as partes e prevalecem sobre palavras excluídas. Termos fracos (por CNPJ): sozinhos não dão nota alta.
+- Palavras excluídas (empresa toda): edital com a palavra recebe nota 1. Combinações com & (ex.: "locação & veículos"): o edital precisa ter todas as partes perto umas das outras (até 10 palavras) e prevalecem sobre palavras excluídas. Termos fracos (por CNPJ): sozinhos não dão nota alta.
+
+O catálogo pode estar vazio (ainda não gerado): nesse caso proponha só os ajustes do Perfil (produtos_perfil, palavras_excluidas, combinacoes, termos_fracos).
+Expressões do Perfil só valem com as palavras juntas no objeto; combinações, com as partes a até 10 palavras umas das outras.
 
 Você recebe o que a equipe fez no período: editais marcados como "Não tem relevância" (com o motivo escolhido e o comentário), editais acompanhados (com status e parecer da IA) e o catálogo atual. Proponha AJUSTES que farão o catálogo acertar mais:
 - "recusar_item" (item_id): item que trouxe editais descartados com motivo "não fornecemos" ou "outro sentido".
 - "confirmar_item" (item_id): item sugerido que trouxe editais que a equipe acompanhou.
 - "incluir_item" (cnpj_id, nome, termos = sinônimos): produto/serviço que aparece nos editais acompanhados ou ganhos e ainda não está no catálogo.
 - "sinonimos_item" (item_id, termos = lista completa nova de sinônimos): quando um sinônimo traz editais errados (tire) ou falta uma forma comum (inclua).
+- "produtos_perfil" (cnpj_id, termos): produto/serviço que falta no Perfil do CNPJ, quando a equipe acompanhou editais que o perfil não achou (nota 1 ou 2, ou sem nota). Use expressões de 2+ palavras como aparecem nos editais (ex.: "governança de TI").
 - "palavras_excluidas" (termos): palavra que aparece só em editais descartados e nunca nos acompanhados. Cuidado: exclusão vale para a empresa toda.
 - "combinacoes" (termos, cada um com 2+ partes ligadas por " & "): para termos ambíguos, quando a palavra só serve junto com outra.
 - "termos_fracos" (cnpj_id, termos): palavra do perfil que sozinha traz editais errados.
@@ -593,7 +597,12 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
   const { rows: cnpjs } = await db.query('SELECT id, cnpj, razao_social, palavras_chave, termos_fracos FROM empresa_cnpjs WHERE company_id = $1 ORDER BY id', [companyId]);
   const { rows: itens } = await db.query('SELECT id, cnpj_id, nome, sinonimos, status, origem FROM catalogo_itens WHERE company_id = $1 ORDER BY cnpj_id, status, nome', [companyId]);
   const { rows: casos } = await db.query('SELECT cnpj_id, titulo, orgao, ano FROM catalogo_casos WHERE company_id = $1 AND ativo', [companyId]);
-  if (!itens.length && !casos.length) return { sugestoes: [], semCatalogo: true };
+  // Catálogo vazio não impede a revisão (antes ela parava aqui, e na produção nunca rodou: dez/2026). A IA ainda
+  // revisa o Perfil (palavras excluídas, combinações, termos fracos, produtos) e o catálogo do CNPJ vazio é gerado
+  // em segundo plano a partir do CNAE e do site, para a próxima revisão já ter itens.
+  const vazios = cnpjs.filter((c) => !itens.some((i) => i.cnpj_id === c.id));
+  const gerados = [];
+  for (const c of vazios) if (await gerarEmSegundoPlano(c.id).catch(() => false)) gerados.push(c.id);
   const { rows: irr } = await db.query(
     `SELECT i.cnpj_id, i.objeto, i.motivo_tipo, i.comentario, i.motivo_anterior, i.excluir, i.criado_em::date AS data
        FROM irrelevantes i WHERE i.company_id = $1 AND i.criado_em > now() - make_interval(days => $2)
@@ -606,7 +615,7 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
        LEFT JOIN pareceres_ia p ON p.company_id = f.company_id AND p.licitacao_id = f.licitacao_id
       WHERE f.company_id = $1 AND f.updated_at > now() - make_interval(days => $2)
       ORDER BY f.updated_at DESC LIMIT 60`, [companyId, dias]);
-  if (!irr.length && !acomp.length && !forcar) return { sugestoes: [], semAtividade: true };
+  if (!irr.length && !acomp.length && !forcar) return { sugestoes: [], semAtividade: true, catalogoGerado: gerados };
   // Quantos editais cada item sugerido mandou para "A verificar" (ainda abertos ou não).
   const { rows: usos } = await db.query(
     `SELECT a.cnpj_id, x AS nome, count(*)::int AS n FROM aderencias a, unnest(a.catalogo) x WHERE a.company_id = $1 GROUP BY 1, 2`, [companyId]);
@@ -620,7 +629,7 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
   const linhas = [
     `Período analisado: últimos ${dias} dias.`, '',
     'CNPJs:', ...cnpjs.map((c) => `- cnpj_id ${c.id}: ${c.razao_social || c.cnpj}. Produtos/serviços: ${(c.palavras_chave || []).join(', ') || '—'}. Termos fracos: ${(c.termos_fracos || []).join(', ') || '—'}`), '',
-    'Catálogo (item_id · status · nome · sinônimos · editais em "A verificar"):',
+    itens.length ? 'Catálogo (item_id · status · nome · sinônimos · editais em "A verificar"):' : 'Catálogo: vazio (ainda não gerado).',
     ...itens.map((i) => `- item_id ${i.id} · cnpj_id ${i.cnpj_id} · ${i.status} · ${i.nome}${i.sinonimos.length ? ` · também: ${i.sinonimos.join(', ')}` : ''} · ${(usos.find((u) => u.cnpj_id === i.cnpj_id && u.nome === i.nome) || {}).n || 0}`),
     '', 'Casos de sucesso ativos:', ...casos.map((k) => `- ${nomeCnpj(k.cnpj_id)}: ${k.titulo}${k.orgao ? ` · ${k.orgao}` : ''}${k.ano ? ` · ${k.ano}` : ''}`),
     '', `Palavras excluídas: ${(co.palavras_excluir || []).join(', ') || '—'}`, `Combinações: ${(co.palavras_combinadas || []).join('; ') || '—'}`,
@@ -657,7 +666,7 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
     }
   }
   await db.query('UPDATE companies SET catalogo_revisao_em = now() WHERE id = $1', [companyId]);
-  return { sugestoes: [...new Map(sugestoes.map((x) => [x.id, x])).values()], resumo: String(dados.resumo || '').slice(0, 1000) };
+  return { sugestoes: [...new Map(sugestoes.map((x) => [x.id, x])).values()], resumo: String(dados.resumo || '').slice(0, 1000), catalogoGerado: gerados };
 }
 
 // Ajuste da IA -> { tipo, dados } de perfil_sugestoes.
@@ -668,6 +677,7 @@ function paraSugestao(a) {
     case 'recusar_item': return { tipo: 'catalogo', dados: { acao: 'recusar', item_id: a.item_id } };
     case 'incluir_item': return { tipo: 'catalogo', dados: { acao: 'incluir', cnpj_id: a.cnpj_id, nome: a.nome, sinonimos: termos } };
     case 'sinonimos_item': return { tipo: 'catalogo', dados: { acao: 'sinonimos', item_id: a.item_id, sinonimos: termos } };
+    case 'produtos_perfil': return { tipo: 'palavras', dados: { alvo: 'cnpj', cnpj_id: a.cnpj_id, adicionar: termos } };
     case 'palavras_excluidas': return { tipo: 'palavras', dados: { alvo: 'excluidas', adicionar: termos } };
     case 'combinacoes': return { tipo: 'palavras', dados: { alvo: 'combinacoes', adicionar: termos } };
     case 'termos_fracos': return { tipo: 'palavras', dados: { alvo: 'termos_fracos', cnpj_id: a.cnpj_id, adicionar: termos } };

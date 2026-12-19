@@ -395,6 +395,18 @@ router.post('/empresa/cnpjs/:id/excluir', requireCompanyAdmin, async (req, res, 
 const nomeCnpj = (c) => `${perfil.formatarCnpj(c.cnpj)}${c.razao_social ? ` · ${c.razao_social}` : ''}`;
 
 // ---------- Histórico de modificação de cada caixa do Perfil ----------
+// Painel de acerto da seleção: por CNPJ e regra, quantos editais com nota foram acompanhados x marcados "sem relevância".
+router.get('/empresa/perfil/acerto', async (req, res, next) => {
+  try {
+    const usuarioCnpjs = require('../usuarioCnpjs');
+    const cnpjIds = req.user.role === 'admin' ? null
+      : (await usuarioCnpjs.habilitados(req.user.company_id, req.user.id)).map((c) => c.id);
+    const dias = [30, 60, 90].includes(Number(req.query.dias)) ? Number(req.query.dias) : 30;
+    const dados = await require('../acerto').painel(req.user.company_id, { dias, cnpjIds });
+    res.render('acerto', dados);
+  } catch (e) { next(e); }
+});
+
 router.get('/empresa/perfil/historico/:secao', async (req, res, next) => {
   try {
     const secao = req.params.secao;
@@ -656,7 +668,7 @@ router.post('/empresa/catalogo/revisar', async (req, res, next) => {
     if (!catIA.configurado()) return res.redirect('/empresa/catalogo');
     const r = await catIA.revisarCatalogo(req.user.company_id, { dias: 30, forcar: true });
     if (r.erro) flash(req, 'erro', r.erro);
-    else if (r.semCatalogo) flash(req, 'aviso', 'Monte o catálogo primeiro: a revisão ajusta itens que já existem.');
+    else if (r.semAtividade) flash(req, 'aviso', 'Nada para revisar: nenhum edital marcado ou acompanhado nos últimos 30 dias.');
     else flash(req, 'ok', r.sugestoes.length ? `Revisão pronta: ${r.sugestoes.length} ajuste(s) para você decidir abaixo.` : `Revisão pronta: nenhum ajuste necessário por enquanto.${r.resumo ? ` ${r.resumo}` : ''}`);
     res.redirect('/empresa/catalogo#ajustes');
   } catch (e) { next(e); }

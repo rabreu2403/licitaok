@@ -41,7 +41,7 @@ Como a nota funciona (use isso para decidir o que sugerir):
 - Só contam os produtos/serviços CONFIRMADOS de cada CNPJ (lista "produtos_servicos" do CNPJ, as categorias CATMAT/CATSER e os produtos da empresa). As atividades (CNAE) sozinhas não selecionam edital; servem de pista.
 - Nota 5: o objeto do edital tem um produto/serviço de 2+ palavras (ex.: "manutenção predial") ou 2+ produtos diferentes. Nota 4: um produto de uma palavra específica (ex.: "notebook"). Nota 3: produto só nas informações complementares ou parte de uma expressão. Nota 2: só palavras genéricas. Nota 1: nada encontrado ou palavra excluída.
 - Palavras especiais: com um produto confirmado dão nota 5+ (estrela) e alerta; sem produto mandam o edital para a lista "A verificar".
-- Combinações com & (ex.: "locação & veículos"): o edital precisa conter todas as partes; prevalecem sobre palavras excluídas. Boas para termos ambíguos.
+- Combinações com & (ex.: "locação & veículos"): o edital precisa conter todas as partes, perto umas das outras (até 10 palavras); prevalecem sobre palavras excluídas. Boas para termos ambíguos.
 - Palavras excluídas: edital com a palavra recebe nota 1 (empresa toda). Cuidado: uma exclusão ampla pode esconder boas oportunidades; teste antes com testar_palavra.
 - Termos fracos (por CNPJ): palavras que sozinhas não bastam para nota alta.
 - Catálogo Inteligente (por CNPJ, montado pela IA a partir dos CNAEs e do site): itens confirmados contam como produtos/serviços confirmados; itens sugeridos ainda não revisados só mandam o edital para "A verificar"; recusados não contam. Os itens são revisados pelo usuário na tela Perfil → Catálogo Inteligente; não repita como sugestão de palavras o que já está no catálogo.

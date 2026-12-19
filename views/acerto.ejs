@@ -1,0 +1,41 @@
+<%- include('partials/header', { titulo: 'Acerto da seleção' }) %>
+<p><a href="/empresa/perfil">← Voltar ao perfil</a></p>
+<h1>Acerto da seleção</h1>
+<p class="muted">Editais acompanhados e editais marcados como "Não tem relevância" nos últimos <strong><%= dias %> dias</strong>, separados pela regra que deu a nota.
+  <strong>Acerto</strong> = acompanhados ÷ (acompanhados + sem relevância). Uma regra com acerto baixo traz mais edital errado do que certo: é ela que vale ajustar no Perfil.
+  A nota dos acompanhados é a atual; a dos "sem relevância" é a de quando foram marcados.</p>
+<p>Período:
+  <% for (const d of [30, 60, 90]) { %><% if (d === dias) { %><strong><%= d %> dias</strong><% } else { %><a href="?dias=<%= d %>"><%= d %> dias</a><% } %> <% } %>
+</p>
+<% if (!cnpjs.length) { %><section class="card"><p class="muted">Nenhum CNPJ habilitado para você.</p></section><% } %>
+<% for (const c of cnpjs) { %>
+<section class="card">
+  <h2><%= c.nome %></h2>
+  <% if (!c.regras.length) { %>
+    <p class="muted">Nenhum edital acompanhado ou marcado como sem relevância no período.</p>
+  <% } else { %>
+  <p>Nota 5: <strong><%= c.nota5.acompanhados %></strong> acompanhados e <strong><%= c.nota5.irrelevantes %></strong> sem relevância<% if (c.nota5.acerto != null) { %> · acerto <strong><%= c.nota5.acerto %>%</strong><% } %>.</p>
+  <div class="tabela-rolagem">
+  <table class="tabela">
+    <thead><tr><th>Regra que deu a nota</th><th>Acompanhados</th><th>Sem relevância</th><th>Acerto</th></tr></thead>
+    <tbody>
+      <% for (const r of c.regras) { %>
+      <tr><td><%= r.rotulo %></td><td><%= r.acompanhados %></td><td><%= r.irrelevantes %></td>
+        <td><% if (r.regra === 'nenhuma') { %><span class="muted">—</span><% } else if (r.acerto == null) { %>—<% } else { %><span class="<%= r.acerto < 40 ? 'perigo' : '' %>"><%= r.acerto %>%</span><% } %></td></tr>
+      <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+  <% if (c.perdidos.length) { %>
+  <h3>Acompanhados que o perfil não achou (<%= c.perdidos.length %>)</h3>
+  <p class="muted">Sem nota ou com nota 1–2: a equipe encontrou por outro caminho. Inclua no Perfil o produto/serviço que eles têm em comum.</p>
+  <ul>
+    <% for (const p of c.perdidos) { %>
+    <li><a href="/licitacoes/<%= p.licitacao_id %>"><%= String(p.objeto || 'Edital ' + p.licitacao_id).slice(0, 180) %></a> <small class="muted">· <%= p.nota ? 'nota ' + p.nota : 'sem nota' %> · <%= String(p.status).replace('_', ' ') %></small></li>
+    <% } %>
+  </ul>
+  <% } %>
+</section>
+<% } %>
+<%- include('partials/footer') %>
