@@ -141,7 +141,8 @@ async function procurar(aviso, auxiliares) {
   const proc = digitos(aviso.processo);
   if (proc.length >= 8) conds.push(`regexp_replace(coalesce(l.processo, ''), '\\D', '', 'g') = ${add(proc)}`);
   const na = numeroAno(aviso.numero) || numeroAno(aviso.objeto);
-  if (na) conds.push(`l.numero ~ ${add(`(^|[^0-9])0*${na.n}\\s*/\\s*${na.ano}([^0-9]|$)`)}`);
+  // Pelo índice licitacoes_numeros_ano_idx (schema.sql). Antes era uma expressão regular, que lia a tabela toda.
+  if (na) conds.push(`licitaok_numeros_ano(l.numero) @> ARRAY[${add(`${na.n}/${na.ano}`)}]::text[]`);
   const termos = [...palavras(aviso.objeto)].filter((w) => w.length >= 4).sort((a, b) => b.length - a.length).slice(0, 4);
   const q = termos.length >= 3 ? prefixQuery(termos, '&') : '';
   if (q) conds.push(`l.busca_simples @@ to_tsquery('simple', ${add(q)})`);
@@ -304,7 +305,7 @@ function iniciarRemocao({ log = console.log } = {}) {
   Object.assign(remocao, { rodando: true, total: 0, feitas: 0, removidas: 0, mantidas: 0, inicio: new Date(), fim: null, erro: null, backup: null, visto: false });
   setImmediate(async () => {
     try {
-      const b = require('./backup').fazer({ motivo: 'antes-remover-duplicatas-diario' });
+      const b = await require('./backup').fazerAsync({ motivo: 'antes-remover-duplicatas-diario' }); // sem travar o site durante o pg_dump
       if (!b.ok) throw new Error(`backup do banco falhou (${b.erro}); nada foi removido`);
       remocao.backup = b.arquivo;
       await removerDuplicatas({ log });

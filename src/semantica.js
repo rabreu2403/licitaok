@@ -286,11 +286,12 @@ async function pontuarCnpj(cnpj, { fetch, log = () => {} } = {}) {
       'SELECT licitacao_id, seq, vetor FROM licitacoes_vetor WHERE seq > $1 AND modelo = $2 ORDER BY seq LIMIT 2000', [ate, MODELO]);
     if (!rows.length) break;
     const dados = [];
-    for (const r of rows) {
-      if (ancoraEdital.has(String(r.licitacao_id))) continue;
+    // Cede a vez ao site a cada ~10 ms: 2000 vetores x todas as âncoras é conta pesada no processo do site.
+    await require('./aderencia').calcularCedendo(rows, (r) => {
+      if (ancoraEdital.has(String(r.licitacao_id))) return;
       const s = pontuarVetor(deBytes(r.vetor), anc);
       if (aponta(s, cal)) dados.push({ id: String(r.licitacao_id), s: s.pos, c: s.neg, p: s.melhor.rotulo });
-    }
+    });
     if (dados.length) {
       await db.query(
         `INSERT INTO aderencias_semantica (licitacao_id, cnpj_id, company_id, semelhanca, contraria, parecido)

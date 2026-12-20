@@ -57,3 +57,15 @@ test('banco: tela padrão traz os mesmos editais com o filtro pelo índice', { s
        LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${values.length} ${where} ORDER BY l.id`, values);
   assert.deepStrictEqual(rows.map((r) => [String(r.id), r.acompanhado]), [[String(l4), false], [String(lAcomp), true]]);
 });
+
+test('banco: licitaok_numeros_ano acha o número N/ANO como a expressão regular antiga', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const casos = ['PE 055/2026', 'PE0366/26/2026', '08182/202/2026', '12626 | Processo 409/2026', '0/2026', '155/2026', '55/20261', '55 / 2026'];
+  for (const [n, ano] of [['55', '2026'], ['26', '2026'], ['202', '2026'], ['409', '2026'], ['0', '2026']]) {
+    const { rows } = await db.query(
+      'SELECT x, x ~ $2 AS antigo, licitaok_numeros_ano(x) @> ARRAY[$3]::text[] AS novo FROM unnest($1::text[]) x',
+      [casos, `(^|[^0-9])0*${n}\\s*/\\s*${ano}([^0-9]|$)`, `${n}/${ano}`]);
+    for (const r of rows) assert.strictEqual(r.novo, r.antigo, `${n}/${ano} em "${r.x}"`);
+  }
+});
