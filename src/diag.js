@@ -264,6 +264,7 @@ router.get('/diag', (req, res) => {
       'GET /diag/empresa/:id': 'perfil da empresa, CNPJs e distribuição das notas',
       'POST /diag/sql': 'corpo JSON {"sql": "SELECT ...", "params": [], "limite": 200}; um comando de leitura',
       'GET /diag/sql?q=SELECT...': 'o mesmo, pela URL (para consultas curtas)',
+      'GET /diag/semantica': 'filtro por significado: chave Voyage configurada?, editais com vetor, limiar e teste de cada CNPJ',
     },
   });
 });
@@ -377,6 +378,17 @@ async function sqlLivre(req, res) {
     res.status(e.status || 400).json({ erro: e.message + dica, ...(e.code ? { codigo_pg: e.code } : {}) });
   }
 }
+router.get('/diag/semantica', async (req, res) => {
+  const t0 = Date.now();
+  try {
+    const out = await require('./semantica').situacao();
+    registrar(req, `${req.method} /diag/semantica`, null, null, Date.now() - t0, null);
+    res.json(out);
+  } catch (e) {
+    registrar(req, `${req.method} /diag/semantica`, null, null, Date.now() - t0, e.message);
+    res.status(500).json({ erro: e.message });
+  }
+});
 router.get('/diag/sql', sqlLivre);
 router.post('/diag/sql', sqlLivre);
 

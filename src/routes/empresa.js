@@ -403,7 +403,8 @@ router.get('/empresa/perfil/acerto', async (req, res, next) => {
       : (await usuarioCnpjs.habilitados(req.user.company_id, req.user.id)).map((c) => c.id);
     const dias = [30, 60, 90].includes(Number(req.query.dias)) ? Number(req.query.dias) : 30;
     const dados = await require('../acerto').painel(req.user.company_id, { dias, cnpjIds });
-    res.render('acerto', dados);
+    const semantica = await require('../semantica').situacao(req.user.company_id, cnpjIds).catch(() => null);
+    res.render('acerto', { ...dados, semantica });
   } catch (e) { next(e); }
 });
 

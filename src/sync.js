@@ -176,6 +176,8 @@ async function posProcessar(log) {
         resumo.siglas = await require('./siglas-ia').preencher({ log }).catch((e) => { log(`[siglas] ${e.message}`); return null; });
         resumo.aderencias = await aderencia.pontuar({ log });
         resumo.alertas = await alertas.enviarAlertas({ log });
+        // Filtro por significado (src/semantica.js): vetores dos editais novos e editais parecidos com os acompanhados.
+        resumo.semantica = await require('./semantica').rodar({ log }).catch((e) => { log(`[semantica] ${e.message}`); return null; });
       } catch (e) {
         log(`[sync] aderência/alertas falhou: ${e.message}`);
       }

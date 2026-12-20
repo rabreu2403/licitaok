@@ -1307,3 +1307,40 @@ CREATE TABLE IF NOT EXISTS sala_time_acoes (
   criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sala_time_acoes_idx ON sala_time_acoes (company_id, user_id, status);
+
+-- Filtro por significado (etapas 1 e 2, dez/2026; src/semantica.js). Sem extensão do PostgreSQL: o vetor fica em BYTEA
+-- (512 números float32) e a comparação é feita no Node. Vetores do texto de cada edital, gerados pela Voyage AI
+-- (secret VOYAGE_API_KEY); seq aumenta a cada vetor novo ou refeito, para pontuar só o que mudou.
+CREATE TABLE IF NOT EXISTS licitacoes_vetor (
+  licitacao_id  BIGINT PRIMARY KEY REFERENCES licitacoes(id) ON DELETE CASCADE,
+  seq           BIGSERIAL,
+  modelo        TEXT NOT NULL,
+  vetor         BYTEA NOT NULL,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS licitacoes_vetor_seq ON licitacoes_vetor (seq);
+-- Vetores de textos curtos usados como referência (itens confirmados do catálogo, casos de sucesso, comentários
+-- de "sem relevância"), pela impressão digital do texto.
+CREATE TABLE IF NOT EXISTS textos_vetor (
+  hash          TEXT PRIMARY KEY,
+  modelo        TEXT NOT NULL,
+  vetor         BYTEA NOT NULL,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Editais que o significado aponta como parecidos com o que o CNPJ acompanha (e não com o que marcou sem relevância).
+-- Sinal à parte: não muda a nota do Perfil, só leva o edital para "A verificar" quando o Perfil não o achou.
+CREATE TABLE IF NOT EXISTS aderencias_semantica (
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  cnpj_id       INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  semelhanca    REAL NOT NULL,
+  contraria     REAL,
+  parecido      TEXT,
+  calculado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (licitacao_id, cnpj_id)
+);
+CREATE INDEX IF NOT EXISTS aderencias_semantica_company ON aderencias_semantica (company_id);
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS semantica_assinatura TEXT;
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS semantica_ate BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS semantica_calibracao JSONB;
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS semantica_em TIMESTAMPTZ;

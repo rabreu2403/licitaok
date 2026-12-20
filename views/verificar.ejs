@@ -7,7 +7,7 @@
     <a href="/licitacoes?abertas=1">Todas</a>
   </div>
 </div>
-<p class="muted">Editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, ou com um item que o <a href="/empresa/catalogo">Catálogo Inteligente</a> sugeriu e ainda não foi revisado, mas sem nenhum produto/serviço confirmado. Assim uma boa oportunidade não some só porque o perfil ainda não a conhece. Abra o edital e decida: acompanhar, reportar "Não tem relevância", ou confirmar o item no Catálogo.</p>
+<p class="muted">Editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, ou com um item que o <a href="/empresa/catalogo">Catálogo Inteligente</a> sugeriu e ainda não foi revisado, mas sem nenhum produto/serviço confirmado. Também entram os editais que o <strong>filtro por significado</strong> (≈) acha parecidos com o que a empresa acompanha, mesmo escritos com outras palavras; a nota do Perfil não muda. Assim uma boa oportunidade não some só porque o perfil ainda não a conhece. Abra o edital e decida: acompanhar, reportar "Não tem relevância", ou confirmar o item no Catálogo.</p>
 <p><a href="/a-verificar<%= abertas ? '?todas=1' : '' %>" class="muted"><%= abertas ? 'Incluir encerradas' : 'Só abertas' %></a></p>
 <% if (!itens.length) { %><section class="card"><p class="muted">Nada a verificar<%= abertas ? ' entre as licitações abertas' : '' %>.</p></section><% } %>
 <% for (const it of itens) { %>
@@ -17,6 +17,7 @@
     <span class="tag verificar">A verificar</span>
     <% for (const p of it.palavras) { %><span class="tag especial-palavra">★ <%= p %></span><% } %>
     <% for (const p of (it.catalogo || [])) { %><span class="tag catalogo-ia" title="Item sugerido pelo Catálogo Inteligente, ainda não confirmado">◆ <%= p %></span><% } %>
+    <% if (it.parecido) { %><span class="tag semantica" title="Filtro por significado: o texto deste edital é parecido com <%= it.parecido %> (semelhança <%= Math.round(it.semelhanca * 100) %>%)">≈ parecido com <%= it.parecido %></span><% } %>
     <span class="tag"><%= it.modalidade || 'Modalidade não informada' %></span>
     <% if (it.uf) { %><span class="tag claro"><%= it.municipio ? it.municipio + '/' : '' %><%= it.uf %></span><% } %>
     <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>

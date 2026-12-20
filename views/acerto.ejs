@@ -38,4 +38,34 @@
   <% } %>
 </section>
 <% } %>
+<% if (locals.semantica) { const S = locals.semantica; %>
+<section class="card" id="significado">
+  <h2>≈ Filtro por significado</h2>
+  <p class="muted">Compara o sentido do texto de cada edital com o que cada CNPJ acompanha, os itens confirmados do Catálogo e os casos de sucesso, e desconta o que foi marcado "sem relevância" (com os comentários). Acha editais escritos com outras palavras e manda para <a href="/a-verificar">A verificar</a> só os que o Perfil não achou. A nota do Perfil não muda.</p>
+  <% if (!S.configurado) { %>
+    <p><span class="tag verificar">Desligado</span> Falta o secret <code>VOYAGE_API_KEY</code> (Voyage AI) nos Secrets do Replit.</p>
+  <% } else { %>
+    <p><strong><%= Number(S.vetores || 0).toLocaleString('pt-BR') %></strong> editais com vetor (<%= S.modelo %>)<% if (S.ultimo_vetor) { %> · último em <%= dataHora(S.ultimo_vetor) %><% } %>.</p>
+    <div class="tabela-rolagem">
+    <table class="tabela">
+      <thead><tr><th>CNPJ</th><th>Referências</th><th>Limiar</th><th>Teste com as marcações</th><th>Abertos apontados</th></tr></thead>
+      <tbody>
+      <% for (const c of S.cnpjs) { const k = c.calibracao || {}; %>
+        <tr><td><%= c.nome %></td>
+          <% if (!c.calibracao) { %><td colspan="4" class="muted">Ainda não calculado.</td>
+          <% } else if (k.semAncoras) { %><td colspan="4" class="muted">Sem referências: acompanhe editais ou confirme itens no Catálogo.</td>
+          <% } else { %>
+          <td><%= k.positivas %> de interesse · <%= k.negativas %> sem relevância</td>
+          <td><%= Math.round(k.limiar * 100) %>%<%= k.calibrado ? '' : ' (padrão)' %></td>
+          <td><% if (k.calibrado) { %>achou <%= k.achados %> de <%= k.acompanhados %> acompanhados e barrou <%= k.barrados %> de <%= k.irrelevantes %> sem relevância<% } else { %><span class="muted">poucas marcações para calibrar (mínimo 5 de cada)</span><% } %></td>
+          <td><a href="/a-verificar"><%= c.apontados_abertos %></a></td>
+          <% } %></tr>
+      <% } %>
+      </tbody>
+    </table>
+    </div>
+    <p class="muted"><small>Teste com as marcações: cada acompanhado e cada "sem relevância" é comparado com os outros, como se fosse um edital novo. O limiar é escolhido para achar o máximo de acompanhados barrando o máximo de "sem relevância".</small></p>
+  <% } %>
+</section>
+<% } %>
 <%- include('partials/footer') %>
