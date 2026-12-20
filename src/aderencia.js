@@ -102,7 +102,7 @@ function genericaDaBase(palavra, perfil) {
 // Forma canônica da palavra (singular, masculino, sem acento): "Gerenciáveis" -> "gerenciavel",
 // "escolas" -> "escolo", "computadores" -> "computador", "manutenções" -> "manutencao".
 // A comparação é sempre de palavra inteira: "SAP" nunca casa com "SAPATO".
-const raiz = (w) => {
+const raizSemCache = (w) => {
   let s = sem(w).replace(/[^a-z0-9]/g, '');
   if (s.length <= 3) return s;
   if (/(oes|aes)$/.test(s)) s = `${s.slice(0, -3)}ao`;
@@ -116,13 +116,40 @@ const raiz = (w) => {
   if (s.length > 4 && /a$/.test(s)) s = `${s.slice(0, -1)}o`;
   return s;
 };
+// Desempenho (dez/2026): o recálculo das notas chama raiz() e tokens() centenas de vezes por edital, sempre com as
+// mesmas palavras. Guardar o resultado deixou o cálculo ~3x mais rápido (mesmas notas). Os caches são limpos ao
+// passar do tamanho máximo, para não crescer sem fim.
+const CACHE_MAX = 100_000;
+const cacheRaiz = new Map();
+const raiz = (w) => {
+  let r = cacheRaiz.get(w);
+  if (r === undefined) {
+    r = raizSemCache(w);
+    if (cacheRaiz.size >= CACHE_MAX) cacheRaiz.clear();
+    cacheRaiz.set(w, r);
+  }
+  return r;
+};
 
 // Siglas curtas que viram as palavras por extenso (no perfil e no edital, do mesmo jeito). Antes "TI" (2 letras)
 // era descartado, e "governança de TI" virava só "governança": dava nota 4 a cursos e congressos de governança
 // (dez/2026). Agora "governança de TI" e "governança de tecnologia da informação" casam entre si e nada mais.
 const SIGLAS = { ti: ['tecnologia', 'informacao'], tic: ['tecnologia', 'informacao', 'comunicacao'] };
-function tokens(texto) {
+function tokensSemCache(texto) {
   return sem(texto).split(/[^a-z0-9]+/).flatMap((w) => SIGLAS[w] || [w]).filter((w) => w.length > 2 && !STOP.has(w));
+}
+// Textos curtos (linhas do perfil, palavras) se repetem a cada edital: o resultado fica guardado, congelado
+// (quem chama só lê a lista). Textos longos (objeto do edital) não entram no cache.
+const cacheTokens = new Map();
+function tokens(texto) {
+  if (typeof texto !== 'string' || texto.length > 200) return tokensSemCache(texto);
+  let r = cacheTokens.get(texto);
+  if (r === undefined) {
+    r = Object.freeze(tokensSemCache(texto));
+    if (cacheTokens.size >= CACHE_MAX) cacheTokens.clear();
+    cacheTokens.set(texto, r);
+  }
+  return r;
 }
 // Conjunto de radicais do texto (para comparação tolerante a plural/gênero: "notebooks" ~ "notebook").
 function radicais(texto) {
@@ -225,8 +252,15 @@ function parseCombinacoes(texto) {
 
 // Normaliza caractere a caractere (minúsculas, sem acento) mantendo as posições do texto original,
 // para poder mostrar o trecho original onde cada palavra foi encontrada.
+const cacheLetra = new Map();
 function normalizarAlinhado(texto) {
-  return String(texto || '').split('').map((c) => (sem(c) || ' ')[0]).join('');
+  let out = '';
+  for (const c of String(texto || '').split('')) {
+    let n = cacheLetra.get(c);
+    if (n === undefined) { n = (sem(c) || ' ')[0]; if (cacheLetra.size < 5000) cacheLetra.set(c, n); }
+    out += n;
+  }
+  return out;
 }
 // Apaga links/URLs e e-mails do texto normalizado (trocando por espaços, para manter as posições):
 // palavras dentro de "https://sei.ifce.edu.br/sei/controlador.php?acao=..." não contam para nenhuma regra.
@@ -565,6 +599,23 @@ async function gravarLote(c, cnpjId, companyId, itens) {
   return gravados.size;
 }
 
+// Calcula fn(item) para cada item, devolvendo a vez ao site a cada ~10 ms de processamento. O cálculo das notas é
+// JavaScript puro e roda no processo do site: num lote de 1000 editais, o Node ficava 8 a 12 s sem atender ninguém
+// (medido em /diag/processo em 20/12/2026, durante um recálculo do zero). Assim as páginas são atendidas no meio.
+const FATIA_MS = 10;
+async function calcularCedendo(itens, fn) {
+  const out = [];
+  let inicio = Date.now();
+  for (const x of itens) {
+    out.push(fn(x));
+    if (Date.now() - inicio >= FATIA_MS) {
+      await new Promise((ok) => setImmediate(ok));
+      inicio = Date.now();
+    }
+  }
+  return out;
+}
+
 // ----------------------------------------------------------------------------------------------
 const MAX_ACOMPANHADOS = 200; // acompanhados mais recentes que ensinam o perfil (aprendizado positivo)
 const JANELA_DIAS = 60; // ao (re)calcular do zero, considera editais atualizados nos últimos N dias
@@ -748,7 +799,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
         [cursor, query],
       );
       if (!rows.length) break;
-      const itens = rows.map((r) => ({ id: r.id, nota: calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil) }));
+      const itens = await calcularCedendo(rows, (r) => ({ id: r.id, nota: calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil) }));
       total += await db.tx((c) => gravarLote(c, p.cnpjId, p.companyId, itens));
       cursor = rows[rows.length - 1].updated_at;
       maxVisto = cursor;
@@ -789,14 +840,20 @@ async function reaplicar(companyId) {
             o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
        FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
       WHERE a.company_id = $1`, [companyId]);
-  let mudou = 0;
-  for (const r of rows) {
+  const mudancas = new Map(); // cnpjId -> [{ id, nota }]
+  await calcularCedendo(rows, (r) => {
     const p = porCnpj.get(r.cnpj_id);
-    if (!p) continue;
+    if (!p) return;
     const nova = calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil);
-    if (nova.nota === Number(r.nota) && nova.motivo === r.motivo && !!nova.verificar === !!r.verificar) continue;
-    await gravar(db, r.id, r.cnpj_id, companyId, nova);
-    mudou++;
+    if (nova.nota === Number(r.nota) && nova.motivo === r.motivo && !!nova.verificar === !!r.verificar) return;
+    if (!mudancas.has(r.cnpj_id)) mudancas.set(r.cnpj_id, []);
+    mudancas.get(r.cnpj_id).push({ id: r.id, nota: nova });
+  });
+  // Mesma regra de gravar(), em 2 consultas por CNPJ (antes eram 1 ou 2 por edital, com a tela esperando).
+  let mudou = 0;
+  for (const [cnpjId, itens] of mudancas) {
+    await db.tx((c) => gravarLote(c, cnpjId, companyId, itens));
+    mudou += itens.length;
   }
   return mudou;
 }
@@ -864,4 +921,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { aoIniciar, gravarLote, acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { calcularCedendo, aoIniciar, gravarLote, acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
