@@ -45,7 +45,7 @@ test('banco: painel de acerto e revisão com catálogo vazio', { skip: !BANCO &&
   const { rows: [u] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Ana', $2, 'x', 'admin') RETURNING *", [c.id, `ana${Date.now()}@t.br`]);
   const { rows: [e] } = await db.query(
     `INSERT INTO empresa_cnpjs (company_id, cnpj, razao_social, cnaes, atualizado_em, consulta_ok)
-     VALUES ($1, '11444777000161', 'KRON LTDA', '[{"codigo":"6201501","descricao":"Desenvolvimento de programas de computador sob encomenda"}]', now(), true) RETURNING id`, [c.id]);
+     VALUES ($1, $2, 'KRON LTDA', '[{"codigo":"6201501","descricao":"Desenvolvimento de programas de computador sob encomenda"}]', now(), true) RETURNING id`, [c.id, `${Date.now()}`.slice(-14).padStart(14, '7')]);
   const lic = async (objeto) => (await db.query('INSERT INTO licitacoes (chave, objeto, updated_at) VALUES ($1, $2, now()) RETURNING id', [`a-${Date.now()}-${Math.random()}`, objeto])).rows[0].id;
   const l1 = await lic('Subscrições do Software SUSE');
   const l2 = await lic('Desenvolvimento de software sob demanda');
