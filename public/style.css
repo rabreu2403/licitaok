@@ -875,3 +875,11 @@ span.ag-chave { cursor: default; }
   .item-topo { padding-right: 3.2rem; }
   .item-valor { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--borda); }
 }
+
+/* Seção de cartão que começa fechada (ex.: Perfil > Editais marcados como "sem relevância") */
+.secao-recolhivel > summary { list-style: none; display: flex; align-items: center; gap: .5rem; }
+.secao-recolhivel > summary::-webkit-details-marker { display: none; }
+.secao-recolhivel > summary h2 { margin: 0; flex: 1; }
+.secao-recolhivel > summary::after { content: '▸'; color: var(--muted); font-size: 1.1rem; }
+.secao-recolhivel[open] > summary::after { content: '▾'; }
+.secao-recolhivel[open] > summary { margin-bottom: .8rem; }
