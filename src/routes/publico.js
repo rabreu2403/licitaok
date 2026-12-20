@@ -13,7 +13,7 @@ router.get('/edital/:ref', async (req, res, next) => {
     const id = Number(String(req.params.ref).split('-')[0]);
     if (!Number.isSafeInteger(id) || id <= 0) return res.status(404).render('erro', { titulo: 'Licitação não encontrada', mensagem: 'O link está incompleto ou a licitação não existe mais.' });
     const { rows: [l] } = await db.query(
-      `SELECT id, numero, processo, objeto, informacao_complementar, modalidade, modo_disputa, situacao, srp, orgao_nome, unidade_nome,
+      `SELECT id, numero, processo, objeto, informacao_complementar, ${require('../sources/modalidades').rotuloModalidadeSql('licitacoes')} AS modalidade, modo_disputa, situacao, srp, orgao_nome, unidade_nome,
               esfera, uf, municipio, valor_estimado, data_publicacao, data_abertura, data_encerramento, link, link_origem
          FROM licitacoes WHERE id = $1`, [id]);
     if (!l) return res.status(404).render('erro', { titulo: 'Licitação não encontrada', mensagem: 'O link está incompleto ou a licitação não existe mais.' });

@@ -8,7 +8,7 @@
  */
 const db = require('../db');
 const { sem } = require('../sources/text');
-const { MODALIDADES, UFS } = require('../sources/modalidades');
+const { MODALIDADES_FILTRO: MODALIDADES, UFS } = require('../sources/modalidades'); // com a Dispensa Eletrônica ('8E')
 const licitante = require('../licitante');
 
 const ALVOS = {
@@ -142,7 +142,7 @@ async function normalizar(companyId, tipo, d = {}) {
   campo('administracoes', licitante.ADMINISTRACOES);
   // Modalidade pode vir pelo código (6) ou pelo nome ("Pregão - Eletrônico").
   const porNome = new Map(Object.entries(MODALIDADES).map(([k, n]) => [sem(n), k]));
-  campo('modalidades', Object.keys(MODALIDADES), (x) => (MODALIDADES[x] ? x : porNome.get(sem(x)) || x));
+  campo('modalidades', Object.keys(MODALIDADES), (x) => (MODALIDADES[String(x).toUpperCase()] ? String(x).toUpperCase() : porNome.get(sem(x)) || x));
   if (!Object.keys(out).length) falha('Informe pelo menos um campo do perfil do licitante.');
   return out;
 }

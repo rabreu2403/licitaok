@@ -30,7 +30,7 @@
   </div>
   <div class="grade">
     <%- include('partials/multi', { nome: 'uf', rotulo: 'UF', sel: p.uf, opcoes: limitar('uf', UFS.map((u) => ({ v: u, t: u }))) }) %>
-    <%- include('partials/multi', { nome: 'modalidade', rotulo: 'Modalidade', sel: p.modalidade, opcoes: limitar('modalidade', Object.entries(MODALIDADES).map(([v, t]) => ({ v, t }))) }) %>
+    <%- include('partials/multi', { nome: 'modalidade', rotulo: 'Modalidade', sel: p.modalidade, opcoes: limitar('modalidade', LISTA_MODALIDADES.map(([v, t]) => ({ v, t }))) }) %>
     <%- include('partials/multi', { nome: 'fonte', rotulo: 'Fonte', sel: p.fonte, opcoes: fontes.map((f) => ({ v: f.slug, t: f.nome })) }) %>
     <%- include('partials/multi', { nome: 'esfera', rotulo: 'Esfera', sel: p.esfera, opcoes: limitar('esfera', LICITANTE.ESFERAS.map((e) => ({ v: e, t: e }))) }) %>
     <%- include('partials/multi', { nome: 'classificacao', rotulo: 'Classificação do licitante', sel: p.classificacao, opcoes: limitar('classificacao', LICITANTE.CLASSIFICACOES.map((e) => ({ v: e, t: e }))) }) %>

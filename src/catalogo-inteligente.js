@@ -137,7 +137,7 @@ function montarPedido(ctx, textoSite, erroSite) {
 
 // Dados do CNPJ e do perfil enviados à IA (lista de linhas).
 function linhasPerfil({ c, itens, categorias }) {
-  const { MODALIDADES } = require('./sources/modalidades');
+  const { MODALIDADES_FILTRO: MODALIDADES } = require('./sources/modalidades');
   const lista = (l) => (l && l.length ? l.join(', ') : 'todas');
   const linhas = [
     `Empresa: ${c.empresa}`,

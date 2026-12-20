@@ -1,6 +1,6 @@
 'use strict';
 // Monta a consulta de licitações a partir dos filtros da tela (também usada pelos filtros salvos).
-const { MODALIDADES, UFS } = require('./sources/modalidades');
+const { MODALIDADES_FILTRO, UFS, codigoModalidadeSql } = require('./sources/modalidades');
 
 const CAMPOS = ['compat', 'aderencia_min', 'q', 'uf', 'modalidade', 'fonte', 'esfera', 'classificacao', 'administracao', 'valor_min', 'valor_max', 'abertas', 'publicado_desde', 'ordem'];
 
@@ -20,7 +20,7 @@ function limparParams(input) {
     p[k] = [...new Set(p[k].map((v) => String(v).trim()).filter(Boolean))].slice(0, 50);
   }
   if (p.uf) p.uf = p.uf.map((u) => u.toUpperCase()).filter((u) => UFS.includes(u));
-  if (p.modalidade) p.modalidade = p.modalidade.filter((m) => MODALIDADES[m]);
+  if (p.modalidade) p.modalidade = p.modalidade.map((m) => m.toUpperCase()).filter((m) => MODALIDADES_FILTRO[m]);
   for (const k of MULTIPLOS) if (p[k] && !p[k].length) delete p[k];
   return p;
 }
@@ -48,7 +48,7 @@ function montarWhere(p, values = [], { semOculta = false } = {}) {
     w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR l.numero_controle_pncp = ${a}${c}${re})`);
   }
   if (p.uf) w.push(`l.uf = ANY(${add(p.uf)}::text[])`);
-  if (p.modalidade) w.push(`l.modalidade_id = ANY(${add(p.modalidade.map(Number))}::int[])`);
+  if (p.modalidade) w.push(`${codigoModalidadeSql('l')} = ANY(${add(p.modalidade)}::text[])`); // '8E' = Dispensa Eletrônica
   if (p.fonte) w.push(`l.fontes && ${add(p.fonte)}::text[]`);
   const org = (campo) => `(SELECT o.${campo} FROM orgaos o WHERE o.cnpj = l.orgao_cnpj)`;
   if (p.esfera) w.push(`coalesce(${org('esfera')}, l.esfera) = ANY(${add(p.esfera)}::text[])`);
@@ -90,10 +90,10 @@ function toQuery(p, extra = {}) {
 
 // Modalidades marcadas no perfil do licitante (companies.licitante_modalidades): editais de outras modalidades
 // ficam fora dos "compatíveis", do "A verificar" e dos alertas. Perfil sem modalidade marcada = todas;
-// edital sem modalidade identificada continua aparecendo. `companyParam` é o placeholder do id da empresa (ex.: '$1').
+// edital sem modalidade identificada continua aparecendo. Dispensa Eletrônica tem o código próprio '8E' (src/sources/modalidades.js). `companyParam` é o placeholder do id da empresa (ex.: '$1').
 function modalidadesDoPerfilSql(companyParam, alias = 'l') {
   return `(${alias}.modalidade_id IS NULL OR NOT EXISTS (SELECT 1 FROM companies cm WHERE cm.id = ${companyParam}
-    AND cardinality(cm.licitante_modalidades) > 0 AND NOT (${alias}.modalidade_id::text = ANY(cm.licitante_modalidades))))`;
+    AND cardinality(cm.licitante_modalidades) > 0 AND NOT (${codigoModalidadeSql(alias)} = ANY(cm.licitante_modalidades))))`;
 }
 
 module.exports = { MULTIPLOS, modalidadesDoPerfilSql, limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, JA_DECIDIDO_SQL, ordemComAcompanhados, toQuery };

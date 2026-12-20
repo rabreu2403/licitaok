@@ -327,6 +327,16 @@ MIGRACOES['2026-12-20-pncp-www'] = async () => {
   return `${rowCount} link(s) do PNCP com www`;
 };
 
+// Dispensa Eletrônica virou opção própria ('8E') no perfil e nos filtros, separada da Dispensa ('8'). Quem já
+// tinha a Dispensa marcada continua vendo as eletrônicas: ganha o '8E' junto (só acrescenta; nada é apagado).
+MIGRACOES['2026-12-20-dispensa-eletronica'] = async () => {
+  const c = await db.query(`UPDATE companies SET licitante_modalidades = array_append(licitante_modalidades, '8E')
+      WHERE '8' = ANY(licitante_modalidades) AND NOT ('8E' = ANY(licitante_modalidades))`);
+  const f = await db.query(`UPDATE filtros_salvos SET params = jsonb_set(params, '{modalidade}', (params->'modalidade') || '["8E"]'::jsonb)
+      WHERE jsonb_typeof(params->'modalidade') = 'array' AND params->'modalidade' ? '8' AND NOT (params->'modalidade' ? '8E')`);
+  return `${c.rowCount} perfil(is) e ${f.rowCount} filtro(s) salvo(s) com a Dispensa Eletrônica junto da Dispensa`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;
