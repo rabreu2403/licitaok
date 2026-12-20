@@ -65,7 +65,16 @@ function whereCompleto(p, companyId, values = [], { acompanhados = false } = {})
   }
   if (!usaCi) v.pop();
   const auto = conds.join(' AND ');
-  const extra = acompanhados ? `(${ACOMPANHADO_SQL} OR (${auto}))` : auto;
+  let extra = acompanhados ? `(${ACOMPANHADO_SQL} OR (${auto}))` : auto;
+  // "Compatíveis": só podem aparecer editais com nota da empresa (ou acompanhados por ela). Dizer isso com um IN
+  // deixa o Postgres partir das poucas centenas de notas, pelo índice, em vez de ler os ~93 mil editais e testar
+  // cada um (0,8 s por consulta; a tela padrão faz duas e o número do menu, uma — medido em 20/12/2026).
+  // Não muda o resultado: as duas condições acima já exigem uma dessas linhas.
+  if (p.compat) {
+    const min = `$${v.length}`;
+    const fav = acompanhados ? ` UNION SELECT fc.licitacao_id FROM favoritos fc WHERE fc.company_id = $${ci} AND fc.status <> 'descartada'` : '';
+    extra = `l.id IN (SELECT ac.licitacao_id FROM aderencias ac WHERE ac.company_id = $${ci} AND ac.nota >= ${min}${fav}) AND ${extra}`;
+  }
   return { where: where ? `${where} AND ${extra}` : `WHERE ${extra}`, values: v };
 }
 

@@ -91,9 +91,12 @@ function toQuery(p, extra = {}) {
 // Modalidades marcadas no perfil do licitante (companies.licitante_modalidades): editais de outras modalidades
 // ficam fora dos "compatíveis", do "A verificar" e dos alertas. Perfil sem modalidade marcada = todas;
 // edital sem modalidade identificada continua aparecendo. Dispensa Eletrônica tem o código próprio '8E' (src/sources/modalidades.js). `companyParam` é o placeholder do id da empresa (ex.: '$1').
+// As modalidades da empresa vêm de uma subconsulta sem ligação com a linha (o Postgres a calcula uma vez só).
+// Antes era um NOT EXISTS por edital: na lista padrão rodava 78 mil vezes (~0,6 s por tela, medido em 20/12/2026).
 function modalidadesDoPerfilSql(companyParam, alias = 'l') {
-  return `(${alias}.modalidade_id IS NULL OR NOT EXISTS (SELECT 1 FROM companies cm WHERE cm.id = ${companyParam}
-    AND cardinality(cm.licitante_modalidades) > 0 AND NOT (${codigoModalidadeSql(alias)} = ANY(cm.licitante_modalidades))))`;
+  const mods = `(SELECT cm.licitante_modalidades FROM companies cm WHERE cm.id = ${companyParam})::text[]`;
+  return `(${alias}.modalidade_id IS NULL OR coalesce(cardinality(${mods}), 0) = 0
+    OR ${codigoModalidadeSql(alias)} = ANY(${mods}))`;
 }
 
 module.exports = { MULTIPLOS, modalidadesDoPerfilSql, limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, JA_DECIDIDO_SQL, ordemComAcompanhados, toQuery };

@@ -290,8 +290,8 @@ test('compatíveis e alertas respeitam as modalidades do perfil do licitante', (
   const { modalidadesDoPerfilSql } = require('../src/busca');
   const sql = modalidadesDoPerfilSql('$3');
   assert.match(sql, /cm\.id = \$3/);
-  assert.match(sql, /THEN '8E' ELSE l\.modalidade_id::text END\) = ANY\(cm\.licitante_modalidades\)/);
-  assert.match(sql, /cardinality\(cm\.licitante_modalidades\) > 0/); // perfil vazio = todas
+  assert.match(sql, /THEN '8E' ELSE l\.modalidade_id::text END\) = ANY\(\(SELECT cm\.licitante_modalidades FROM companies cm WHERE cm\.id = \$3\)::text\[\]\)/);
+  assert.match(sql, /coalesce\(cardinality\(\(SELECT cm\.licitante_modalidades .*\), 0\) = 0/); // perfil vazio = todas
   assert.match(sql, /l\.modalidade_id IS NULL OR/); // sem modalidade identificada continua
 });
 
