@@ -31,7 +31,7 @@ router.use('/processos', requireLogin);
 router.param('lid', async (req, res, next, lid) => {
   try {
     const { rows: [f] } = await db.query(
-      `SELECT f.*, l.objeto, l.orgao_nome, l.uf, l.municipio, l.modalidade, l.valor_estimado, l.data_encerramento,
+      `SELECT f.*, l.objeto, l.orgao_nome, l.uf, l.municipio, ${require('../sources/modalidades').rotuloModalidadeSql('l')} AS modalidade, l.valor_estimado, l.data_encerramento,
               l.data_abertura, l.unidade_nome, (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla, l.numero, l.link, l.link_origem, l.raw, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao
          FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id LEFT JOIN empresa_cnpjs ec ON ec.id = f.cnpj_id
         WHERE f.company_id = $1 AND f.licitacao_id = $2`, [req.user.company_id, id(lid)]);

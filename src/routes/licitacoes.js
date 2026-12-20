@@ -3,7 +3,7 @@ const express = require('express');
 const db = require('../db');
 const { requireLogin, flash, ehPagina } = require('../middleware');
 const { limparParams, montarWhere, modalidadesDoPerfilSql, ORDENS, ACOMPANHADO_SQL, JA_DECIDIDO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
-const { MODALIDADES, UFS } = require('../sources/modalidades');
+const { MODALIDADES_FILTRO: MODALIDADES, LISTA_FILTRO: LISTA_MODALIDADES, UFS, rotuloModalidadeSql, rotuloModalidade } = require('../sources/modalidades');
 const plataformas = require('../plataformas');
 const perfil = require('../perfil');
 const aderencia = require('../aderencia');
@@ -103,7 +103,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     if (!Object.keys(req.query).length) novas.guardar(req.user.company_id, perfilOk ? cont.avaliar : 0);
     const { rows } = await db.query(
       `SELECT * FROM (
-         SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
+         SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
                 coalesce(l.plataforma, '') AS plataforma, l.link_origem, l.informacao_complementar,
                 f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMP_MEU} AS acompanhado, ${JA_DECIDIDO_SQL} AS decidido, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
@@ -135,7 +135,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     res.render('licitacoes', {
       limitar,
       itens: rows, total, contagem: cont, lista, pagina, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), p: { ...p, ordem },
-      qs: (extra) => toQuery({ ...p, ordem, lista: lista === 'analise' ? 'analise' : '' }, extra), MODALIDADES, UFS, fontes: await listaFontes(), ultimaSync, temPerfil: perfilOk, STATUS,
+      qs: (extra) => toQuery({ ...p, ordem, lista: lista === 'analise' ? 'analise' : '' }, extra), MODALIDADES, LISTA_MODALIDADES, UFS, fontes: await listaFontes(), ultimaSync, temPerfil: perfilOk, STATUS,
     });
   } catch (e) { next(e); }
 });
@@ -147,6 +147,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const { rows: [l] } = await db.query('SELECT * FROM licitacoes WHERE id=$1', [id]);
     if (!l) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
     if (!l.plataforma) l.plataforma = plataformas.detectar(l); // licitações gravadas antes da coluna existir
+    l.modalidade = rotuloModalidade(l); // "Dispensa Eletrônica" no lugar de "Dispensa" (src/sources/modalidades.js)
     l.diarios = await require('../diarios').daLicitacao(id); // avisos do mesmo edital nos Diários Oficiais
     let { rows: [fav] } = await db.query(
       `SELECT f.*, u.name AS autor, e.cnpj AS cnpj_numero, e.razao_social AS cnpj_razao
@@ -389,7 +390,7 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     const soMeus = usuarioCnpjs.filtroSql(req.user, 'f', values.length); // só editais dos CNPJs habilitados do usuário
     const { rows } = await db.query(
       `SELECT f.status, f.notas, f.apelido, f.cnpj_id, l.unidade_nome, (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
-              l.valor_estimado, l.data_encerramento, l.modalidade,
+              l.valor_estimado, l.data_encerramento, ${rotuloModalidadeSql('l')} AS modalidade,
               (SELECT count(*) FILTER (WHERE e.status = 'concluida') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS feitas,
               (SELECT nullif(count(*) FILTER (WHERE e.status <> 'nao_aplica'), 0) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS total_etapas,
               (SELECT min(e.etapa) FILTER (WHERE e.status = 'andamento') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS etapa_andamento,
@@ -526,7 +527,7 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
   try {
     const abertas = req.query.todas !== '1';
     const { rows: itens } = await db.query(
-      `SELECT l.id, l.objeto, l.modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
+      `SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
               l.data_publicacao, l.data_encerramento,
               array_remove(array_agg(DISTINCT p.esp), NULL) AS palavras, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
               array_remove(array_agg(DISTINCT k.item), NULL) AS catalogo,
@@ -541,7 +542,7 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
         GROUP BY l.id ORDER BY l.data_publicacao DESC NULLS LAST, l.id DESC LIMIT 200`, [req.user.company_id]);
     // Filtro por significado (src/semantica.js): parecido com o que o CNPJ acompanha, mas o Perfil não achou (nota 1–2).
     const { rows: sem } = await db.query(
-      `SELECT l.id, l.objeto, l.modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
+      `SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
               l.data_publicacao, l.data_encerramento, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
               (array_agg(s.parecido ORDER BY s.semelhanca DESC))[1] AS parecido, max(s.semelhanca) AS semelhanca,
               max(f.status) AS fav_status

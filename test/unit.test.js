@@ -167,7 +167,7 @@ test('filtros de lista aceitam várias opções e buscas salvas antigas', () => 
   assert.deepEqual(p.fonte, ['pncp']); // valor único (busca salva antiga) vira lista
   assert.equal(p.administracao, undefined);
   const { where, values } = montarWhere(p);
-  assert.match(where, /modalidade_id = ANY\(\$\d+::int\[\]\)/);
+  assert.match(where, /THEN '8E' ELSE l\.modalidade_id::text END\) = ANY\(\$\d+::text\[\]\)/); // '8E' = Dispensa Eletrônica
   assert.match(where, /l\.fontes && \$\d+::text\[\]/);
   assert.ok(values.some((v) => Array.isArray(v) && v.includes('Municipal')));
 });
@@ -290,7 +290,7 @@ test('compatíveis e alertas respeitam as modalidades do perfil do licitante', (
   const { modalidadesDoPerfilSql } = require('../src/busca');
   const sql = modalidadesDoPerfilSql('$3');
   assert.match(sql, /cm\.id = \$3/);
-  assert.match(sql, /l\.modalidade_id::text = ANY\(cm\.licitante_modalidades\)/);
+  assert.match(sql, /THEN '8E' ELSE l\.modalidade_id::text END\) = ANY\(cm\.licitante_modalidades\)/);
   assert.match(sql, /cardinality\(cm\.licitante_modalidades\) > 0/); // perfil vazio = todas
   assert.match(sql, /l\.modalidade_id IS NULL OR/); // sem modalidade identificada continua
 });

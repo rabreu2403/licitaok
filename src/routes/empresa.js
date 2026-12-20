@@ -318,8 +318,8 @@ router.post('/empresa/perfil/licitante', async (req, res, next) => {
     const p = require('../licitante').prefsDoForm(req.body);
     const { rows: [antes] } = await db.query(
       'SELECT licitante_classificacoes, licitante_esferas, licitante_administracoes, licitante_modalidades FROM companies WHERE id=$1', [req.user.company_id]);
-    const { MODALIDADES } = require('../sources/modalidades');
-    const nomeMod = (l) => (l || []).map((m) => MODALIDADES[m] || String(m));
+    const { MODALIDADES_FILTRO } = require('../sources/modalidades');
+    const nomeMod = (l) => (l || []).map((m) => MODALIDADES_FILTRO[m] || String(m));
     await registrar(req, 'licitante', [
       ...historico.diferencas(antes.licitante_classificacoes, p.classificacoes, 'Classificação jurídica: '),
       ...historico.diferencas(antes.licitante_esferas, p.esferas, 'Esfera: '),

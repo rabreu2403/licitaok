@@ -5,7 +5,7 @@
  *   - Sugestão (NÃO mudam o perfil): sugerir_* gravam uma sugestão pendente que o usuário aceita ou recusa na tela.
  */
 const db = require('../db');
-const { MODALIDADES } = require('../sources/modalidades');
+const { MODALIDADES_FILTRO: MODALIDADES } = require('../sources/modalidades'); // com a Dispensa Eletrônica ('8E')
 const licitante = require('../licitante');
 const aplicar = require('./aplicar');
 

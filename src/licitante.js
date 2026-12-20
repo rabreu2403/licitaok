@@ -182,7 +182,7 @@ function prefsDoForm(body) {
     classificacoes: l(body.lic_classificacao, CLASSIFICACOES),
     esferas: l(body.lic_esfera, ESFERAS),
     administracoes: l(body.lic_administracao, ADMINISTRACOES),
-    modalidades: l(body.lic_modalidade, Object.keys(require('./sources/modalidades').MODALIDADES)),
+    modalidades: l(body.lic_modalidade, Object.keys(require('./sources/modalidades').MODALIDADES_FILTRO)),
   };
 }
 module.exports.prefsDoForm = prefsDoForm;
