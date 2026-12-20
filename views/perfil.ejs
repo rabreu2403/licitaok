@@ -111,8 +111,9 @@
   <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/excluidas" data-historico>Histórico de modificação</a></div>
 </section>
 
-<section class="card" id="marcados">
-  <h2>Editais marcados como "sem relevância"</h2>
+<section class="card">
+  <details class="secao-recolhivel" id="marcados">
+  <summary><h2>Editais marcados como "sem relevância"<% if (marcados.length) { %> <small class="muted">(<%= marcados.length %>)</small><% } %></h2></summary>
   <p class="muted">Cada marcação dá nota 1 ao próprio edital e aos parecidos com ele, mesmo que você remova as palavras excluídas. Para trazer um edital de volta, desfaça a marcação aqui (isso também retira as palavras excluídas e os termos fracos que vieram dela).</p>
   <% if (!marcados.length) { %><p class="muted">Nenhum edital marcado.</p><% } else { %>
   <table class="tabela">
@@ -132,6 +133,7 @@
   </table>
   <% } %>
   <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/marcados" data-historico>Histórico de modificação</a></div>
+  </details>
 </section>
 
 <script src="/static/excluidas.js" defer></script>
