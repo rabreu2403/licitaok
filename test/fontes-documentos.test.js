@@ -86,3 +86,31 @@ test('PNCP sem arquivos e página sem documentos: aviso diz onde procurou', () =
   assert.strictEqual(r.lista.length, 0);
   assert.match(r.aviso, /no PNCP nem na página da fonte/);
 }));
+
+// ComprasBR: a página é WordPress com o sistema num iframe; os documentos vêm da API dos botões "Baixar".
+test('ComprasBR: documentos pela API pública, não os PDFs do rodapé do site', () => {
+  const PAGINA = 'https://app.comprasbr.com.br/licitacao-readonly/api/licitacao/public/portal/paginaInterna/idLicitacao=50443';
+  const resp = { id: 50443, documentos: [
+    { arquivoNome: 'EDITAL_0073_2026_SEI_148908270.pdf', arquivoUri: 'repo1:licitacao/EDITAL00732026SEI148908270.pdf', tipo: 'EDITAL', situacao: 'ATIVO' },
+    { arquivoNome: 'Anexos do Edital.zip', arquivoUri: 'repo1:licitacao/AnexosdoEdital_d8f0.zip', tipo: 'ADENDO', situacao: 'ATIVO' },
+    { arquivoNome: 'Publicação AVISO DE EDITAL_0073_2026.pdf', arquivoUri: 'repo1:licitacao/PublicaoAVISO.pdf', tipo: 'AVISO', situacao: 'ATIVO' },
+    { arquivoNome: 'velho.pdf', arquivoUri: 'repo1:licitacao/velho.pdf', tipo: 'EDITAL', situacao: 'INATIVO' },
+  ] };
+  return comRespostas({ [PAGINA]: resp }, async () => {
+    const l = { raw: { id: 50443 }, fontes: ['ia-comprasbr'], plataforma: 'ComprasBR',
+      link: 'https://comprasbr.com.br/pregao-eletronico-detalhe/?idlicitacao=50443' };
+    const r = await FD.localizar(l);
+    assert.strictEqual(r.origem, 'ComprasBR');
+    assert.deepStrictEqual(r.lista.map((a) => a.titulo), ['EDITAL_0073_2026_SEI_148908270.pdf', 'Anexos do Edital.zip', 'Publicação AVISO DE EDITAL_0073_2026.pdf']);
+    assert.deepStrictEqual(r.lista.map((a) => a.tipo), ['edital', undefined, 'anexo']);
+    assert.strictEqual(r.lista[0].url, 'https://app.comprasbr.com.br/licitacao/hal/public/arquivos?uri=repo1%3Alicitacao%2FEDITAL00732026SEI148908270.pdf&thumbnail=false');
+  });
+});
+
+test('links de página: ignora PDFs institucionais do site (privacidade, regulamento do portal)', () => {
+  const html = '<a href="/wp-content/uploads/2025/04/Politica-de-Privacidade-Compras-BR.pdf">Política de Privacidade</a>'
+    + '<a href="/wp-content/uploads/2024/11/Regulamento-ComprasBR.pdf">Regulamento</a>'
+    + '<a href="/arquivos/edital-12-2026.pdf">Edital</a>';
+  const l = FD.linksDeDocumentos(html, 'https://comprasbr.com.br/x/');
+  assert.deepStrictEqual(l.map((a) => a.url), ['https://comprasbr.com.br/arquivos/edital-12-2026.pdf']);
+});
