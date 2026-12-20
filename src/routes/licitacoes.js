@@ -148,8 +148,13 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     // Acompanhamento de um CNPJ em que o usuário não está habilitado: ele não vê os dados do acompanhamento
     // (só a licitação); "só vê": tudo aparece, mas sem editar.
     const acessoFav = fav ? await usuarioCnpjs.acesso(req.user, fav.cnpj_id) : null;
-    const favOculto = !!fav && !acessoFav;
-    if (favOculto) fav = null;
+    // Sem acesso: só se informa qual empresa (CNPJ) acompanha e quem é o Gestor do Bid (regra do Roberto, 2026-12-17).
+    let favOculto = null;
+    if (fav && !acessoFav) {
+      const { rows: [g] } = await db.query('SELECT name FROM users WHERE id = $1', [fav.gerente_id || 0]);
+      favOculto = { empresa: fav.cnpj_razao || perfil.formatarCnpj(fav.cnpj_numero), gestor: g ? g.name : null };
+      fav = null;
+    }
     // CNPJs em que o usuário edita: só por eles pode acompanhar (ou trocar o CNPJ do acompanhamento).
     const meusCnpjs = await usuarioCnpjs.habilitados(req.user.company_id, req.user.id, undefined, { editar: true });
     // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).

@@ -54,7 +54,7 @@
     </form>
     <% } %>
     <% } else if (favOculto) { %>
-    <p class="muted"><small>A empresa já acompanha este edital por um CNPJ em que você não está habilitado. Para ver o acompanhamento, peça ao administrador da empresa (Usuários).</small></p>
+    <p class="muted"><small>Este edital já é acompanhado pela empresa <strong><%= favOculto.empresa %></strong>, em que você não está habilitado. Gestor do Bid: <strong><%= favOculto.gestor || 'não definido' %></strong>. Para ver o acompanhamento, peça ao administrador da empresa (Usuários).</small></p>
     <% } else if (meusCnpjs.length) { %>
     <form method="post" action="/licitacoes/<%= l.id %>/favorito" class="acompanhar-cnpj">
       <input type="hidden" name="_csrf" value="<%= csrf %>">

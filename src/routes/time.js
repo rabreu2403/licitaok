@@ -15,8 +15,32 @@ const Chat = require('../agente-chat');
 const db = require('../db');
 const { requireLogin, flash } = require('../middleware');
 
+const UC = require('../usuarioCnpjs');
+
 const router = express.Router();
 router.use('/time', requireLogin);
+
+// Edital acompanhado por um CNPJ em que o usuário não está habilitado: o Time não mostra nem comenta nada dele.
+// Com "só vê" no CNPJ, o usuário vê o trabalho dos agentes mas não pede nem decide nada.
+const SEM_ACESSO = 'Este edital é acompanhado por uma empresa (CNPJ) em que você não está habilitado. Peça ao administrador (Usuários).';
+const SO_LEITURA = 'Você só tem acesso de leitura a este edital (o CNPJ dele está como "só vê" para você).';
+router.param('lid', async (req, res, next, lid) => {
+  try {
+    const nivel = await UC.nivelEdital(req.user, lid);
+    if (nivel === 'editar' || (nivel === 'ver' && ['GET', 'HEAD'].includes(req.method))) return next();
+    const msg = nivel ? SO_LEITURA : SEM_ACESSO;
+    if (!nivel) return res.status(403).render('erro', { titulo: 'Sem acesso', mensagem: msg });
+    flash(req, 'erro', msg);
+    res.redirect(`/licitacoes/${Number(lid) || 0}`);
+  } catch (e) { next(e); }
+});
+// Mesmo controle para páginas por id (minuta): devolve true se pode seguir.
+async function liberado(req, res, licitacaoId) {
+  const nivel = await UC.nivelEdital(req.user, licitacaoId);
+  if (nivel === 'editar' || (nivel === 'ver' && req.method === 'GET')) return true;
+  res.status(403).render('erro', { titulo: 'Sem acesso', mensagem: nivel ? SO_LEITURA : SEM_ACESSO });
+  return false;
+}
 
 const ehAdmin = (req) => req.user && req.user.role === 'admin';
 function soAdmin(req, res, next) {
@@ -54,12 +78,13 @@ router.get('/time/alana/pareceres', async (req, res, next) => {
     const filtro = FILTROS[req.query.f] ? req.query.f : 'aguardando';
     const [{ agente }, lista, numeros, pode] = await Promise.all([
       T.obter(req.user.company_id, 'alana'), Alana.listar(req.user.company_id, filtro), Alana.numeros(req.user.company_id), podeRevisar(req)]);
+    const ocultos = await UC.editaisOcultos(req.user);
     const { rows: [cont] } = await db.query(
       `SELECT count(*) FILTER (WHERE revisao = 'aprovado')::int AS aprovado, count(*) FILTER (WHERE revisao = 'descartado')::int AS descartado,
               count(*) FILTER (WHERE status IN ('gerando', 'erro') AND cardinality(faltando) = 0)::int AS andamento,
               count(*) FILTER (WHERE cardinality(faltando) > 0)::int AS documentos
          FROM pareceres_ia WHERE company_id = $1 AND origem = 'alana'`, [req.user.company_id]);
-    res.render('time-alana', { agente, lista, filtro, FILTROS, contagem: { aguardando: numeros.aguardando, ...cont }, podeRevisar: pode, podeEditar: ehAdmin(req), VEREDITOS: parecerIA.VEREDITOS, iaLigada: parecerIA.configurado() });
+    res.render('time-alana', { agente, lista: UC.semOcultos(lista, ocultos), filtro, FILTROS, contagem: { aguardando: numeros.aguardando, ...cont }, podeRevisar: pode, podeEditar: ehAdmin(req), VEREDITOS: parecerIA.VEREDITOS, iaLigada: parecerIA.configurado() });
   } catch (e) { next(e); }
 });
 
@@ -156,10 +181,11 @@ router.post('/time/alana/rodar', soAdmin, async (req, res, next) => {
 router.get('/time/vinicius/documentos', async (req, res, next) => {
   try {
     const ci = req.user.company_id;
-    const [cof, { agente, usuarios }, pedidos] = await Promise.all([Vin.cofre(ci), T.obter(ci, 'vinicius'), Vin.pedidosRecentes(ci)]);
+    const [cof, { agente, usuarios }, todosPedidos, ocultos] = await Promise.all([Vin.cofre(ci), T.obter(ci, 'vinicius'), Vin.pedidosRecentes(ci), UC.editaisOcultos(req.user)]);
+    const pedidos = UC.semOcultos(todosPedidos, ocultos);
     const { cnpjs } = cof;
     const editais = [];
-    for (const l of await Vin.editaisAcompanhados(ci)) {
+    for (const l of UC.semOcultos(await Vin.editaisAcompanhados(ci), ocultos)) {
       const ch = await Vin.checklistEdital(ci, l.licitacao_id, cof);
       if (ch) editais.push(ch);
     }
@@ -243,7 +269,7 @@ router.get('/time/machado/revisoes', async (req, res, next) => {
     const filtro = FILTROS_MAC[req.query.f] ? req.query.f : 'aguardando';
     const [{ agente }, lista, numeros] = await Promise.all([T.obter(ci, 'machado'), Mac.listar(ci, filtro), Mac.numeros(ci)]);
     const { rows: [and] } = await db.query("SELECT count(*)::int AS n FROM revisoes_machado WHERE company_id = $1 AND status IN ('gerando', 'erro')", [ci]);
-    res.render('time-machado', { agente, lista, filtro, FILTROS: FILTROS_MAC, contagem: { aguardando: numeros.aguardando, aprovado: numeros.aprovadas, andamento: and.n },
+    res.render('time-machado', { agente, lista: UC.semOcultos(lista, await UC.editaisOcultos(req.user)), filtro, FILTROS: FILTROS_MAC, contagem: { aguardando: numeros.aguardando, aprovado: numeros.aprovadas, andamento: and.n },
       pode: await parceiroOuAdmin(req, 'machado'), podeEditar: ehAdmin(req), iaLigada: Mac.configurado(), VEREDITOS: parecerIA.VEREDITOS });
   } catch (e) { next(e); }
 });
@@ -289,7 +315,7 @@ router.get('/time/precificador/propostas', async (req, res, next) => {
     const filtro = FILTROS_PRE[req.query.f] ? req.query.f : 'aguardando';
     const [{ agente }, lista, n] = await Promise.all([T.obter(ci, 'precificador'), Pre.listar(ci, filtro), Pre.numeros(ci)]);
     const { rows: [and] } = await db.query("SELECT count(*)::int AS n FROM propostas_precificador WHERE company_id = $1 AND status IN ('gerando', 'erro')", [ci]);
-    res.render('time-precificador', { agente, lista, filtro, FILTROS: FILTROS_PRE, contagem: { aguardando: n.aguardando, aprovado: n.aprovadas, andamento: and.n }, iaLigada: Pre.configurado() });
+    res.render('time-precificador', { agente, lista: UC.semOcultos(lista, await UC.editaisOcultos(req.user)), filtro, FILTROS: FILTROS_PRE, contagem: { aguardando: n.aguardando, aprovado: n.aprovadas, andamento: and.n }, iaLigada: Pre.configurado() });
   } catch (e) { next(e); }
 });
 
@@ -348,7 +374,7 @@ router.get('/time/gerente/painel', async (req, res, next) => {
     const { rows: [meu] } = await db.query("SELECT count(*)::int AS n FROM favoritos WHERE company_id = $1 AND gerente_id = $2 AND status NOT IN ('ganhou', 'perdeu', 'descartada')", [ci, req.user.id]);
     const filtro = req.query.f === 'meus' || req.query.f === 'todos' ? req.query.f : (meu.n ? 'meus' : 'todos');
     const [{ agente }, lista] = await Promise.all([T.obter(ci, 'gerente'), Ger.painel(ci, { gerenteId: filtro === 'meus' ? req.user.id : null })]);
-    res.render('time-gerente', { agente, lista, filtro, meus: meu.n });
+    res.render('time-gerente', { agente, lista: UC.semOcultos(lista, await UC.editaisOcultos(req.user)), filtro, meus: meu.n });
   } catch (e) { next(e); }
 });
 
@@ -360,7 +386,8 @@ router.get('/time/juridico/minutas', async (req, res, next) => {
     const filtro = FILTROS_JUR[req.query.f] ? req.query.f : 'aguardando';
     const [{ agente }, lista, n, perdidos] = await Promise.all([T.obter(ci, 'juridico'), Jur.listar(ci, filtro), Jur.numeros(ci), Jur.perdidosSemRecurso(ci)]);
     const { rows: [and] } = await db.query("SELECT count(*)::int AS n FROM minutas_juridico WHERE company_id = $1 AND status IN ('gerando', 'erro')", [ci]);
-    res.render('time-juridico', { agente, lista, perdidos, filtro, FILTROS: FILTROS_JUR, TIPOS: Jur.TIPOS, contagem: { aguardando: n.aguardando, aprovado: n.aprovadas, andamento: and.n }, iaLigada: Jur.configurado() });
+    const ocultos = await UC.editaisOcultos(req.user);
+    res.render('time-juridico', { agente, lista: UC.semOcultos(lista, ocultos), perdidos: UC.semOcultos(perdidos, ocultos, 'id'), filtro, FILTROS: FILTROS_JUR, TIPOS: Jur.TIPOS, contagem: { aguardando: n.aguardando, aprovado: n.aprovadas, andamento: and.n }, iaLigada: Jur.configurado() });
   } catch (e) { next(e); }
 });
 
@@ -397,6 +424,7 @@ router.get('/time/juridico/minuta/:id', async (req, res, next) => {
   try {
     const min = await Jur.obter(req.user.company_id, Number(req.params.id) || 0);
     if (!min) return res.status(404).render('erro', { titulo: 'Minuta não encontrada', mensagem: 'Esta minuta não existe.' });
+    if (!(await liberado(req, res, min.licitacao_id))) return;
     const { rows: [l] } = await db.query('SELECT id, objeto, orgao_nome, numero, data_encerramento FROM licitacoes WHERE id = $1', [min.licitacao_id]);
     res.render('time-juridico-minuta', { l, min, TIPOS: Jur.TIPOS, pode: await Jur.podeAprovar(req.user.company_id, req.user) });
   } catch (e) { next(e); }
@@ -406,6 +434,7 @@ router.get('/time/juridico/minuta/:id/word', async (req, res, next) => {
   try {
     const min = await Jur.obter(req.user.company_id, Number(req.params.id) || 0);
     if (!min || min.status !== 'pronto') return res.status(404).render('erro', { titulo: 'Minuta não encontrada', mensagem: 'A minuta ainda não está pronta.' });
+    if (!(await liberado(req, res, min.licitacao_id))) return;
     const { rows: [l] } = await db.query('SELECT orgao_nome, numero FROM licitacoes WHERE id = $1', [min.licitacao_id]);
     res.setHeader('Content-Type', 'application/msword; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${min.tipo}-${min.licitacao_id}.doc"`);
@@ -418,6 +447,8 @@ router.post('/time/juridico/minuta/:id', async (req, res, next) => {
     const id = Number(req.params.id) || 0;
     const ci = req.user.company_id;
     if (!(await Jur.podeAprovar(ci, req.user))) { flash(req, 'erro', 'Somente a pessoa parceira do Jurídico e o administrador.'); return res.redirect(`/time/juridico/minuta/${id}`); }
+    const minAtual = await Jur.obter(ci, id);
+    if (minAtual && !(await liberado(req, res, minAtual.licitacao_id))) return;
     const d = String(req.body.decisao || '');
     const r = await Jur.decidir(ci, id, d, req.body.nota, req.user);
     if (!r.ok) flash(req, 'erro', r.erro || 'Não foi possível.');
@@ -444,7 +475,7 @@ router.get('/time/:codigo/chat', agenteValido, async (req, res, next) => {
 
 router.post('/time/:codigo/chat', agenteValido, async (req, res) => {
   try {
-    const resposta = await Chat.conversar(req.user.company_id, req.params.codigo, req.user, req.body.texto);
+    const resposta = await Chat.conversar(req.user.company_id, req.params.codigo, req.user, req.body.texto); // só com editais que o usuário pode ver
     res.json({ ok: true, resposta });
   } catch (e) {
     if (!e.publico) console.error('[chat agente]', e.message);
