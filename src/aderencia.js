@@ -802,6 +802,24 @@ async function reaplicar(companyId) {
 }
 
 /**
+ * Ao subir o app: se a regra (VERSAO_REGRA) ou o perfil mudou desde o último cálculo, refaz na hora as notas já
+ * gravadas (as que aparecem nas listas, segundos) e então recalcula tudo em segundo plano. Antes o recálculo só
+ * começava no fim da primeira rodada de coleta (~1 h depois do deploy), e nesse meio-tempo a lista mostrava a nota
+ * antiga enquanto a tela do edital, que calcula na hora, mostrava a nova (19/12/2026: nota 4 na lista, 1 no edital).
+ * Retorna quantas notas gravadas mudaram.
+ */
+async function aoIniciar({ log = console.log } = {}) {
+  const perfis = await carregarPerfis();
+  await marcarGenericas(perfis);
+  const desatualizadas = [...new Set(perfis.filter((p) => p.assinatura !== assinatura(p.perfil)).map((p) => p.companyId))];
+  let mudou = 0;
+  for (const companyId of desatualizadas) mudou += await reaplicar(companyId);
+  if (desatualizadas.length) log(`[aderencia] regra/perfil mudou: ${mudou} nota(s) refeitas na hora em ${desatualizadas.length} empresa(s); recálculo completo em seguida`);
+  pontuar({ log }).catch((e) => console.error('[aderencia]', e.message));
+  return mudou;
+}
+
+/**
  * Explica a nota de um edital para cada CNPJ da empresa (cálculo na hora, com o perfil atual).
  * Retorna Map cnpjId -> { nota, termos, motivo }.
  */
@@ -846,4 +864,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { gravarLote, acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { aoIniciar, gravarLote, acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

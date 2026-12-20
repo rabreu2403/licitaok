@@ -276,6 +276,8 @@ async function limparOrfas() {
 
 function startScheduler() {
   limparOrfas().catch((e) => console.error('[sync] limpar coletas interrompidas:', e.message));
+  // Notas: se a regra ou o perfil mudou (deploy novo), refaz já, sem esperar a primeira rodada de coleta.
+  setTimeout(() => aderencia.aoIniciar().catch((e) => console.error('[aderencia] ao iniciar:', e.message)), 5_000);
   const min = config.sync.intervalMinutes;
   if (!min || min <= 0) return;
   const tick = () => runSync().catch((e) => console.error('[sync] falha:', e));
