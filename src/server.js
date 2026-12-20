@@ -90,7 +90,28 @@ app.use((err, req, res, next) => {
   console.error(`[erro ${codigo}] ${req.method} ${req.originalUrl}`, err);
   // Para o administrador da plataforma, mostra o detalhe técnico (ajuda a diagnosticar sem abrir o console).
   const detalhe = req.user && req.user.is_platform_admin ? String(err && (err.stack || err.message) || err).split('\n').slice(0, 6).join('\n') : null;
-  res.status(500).render('erro', { titulo: 'Erro inesperado', mensagem: `Algo deu errado. Tente novamente em instantes. (código ${codigo})`, detalhe, codigo, paginaErro: req.originalUrl });
+  if (res.headersSent) return next(err);
+  // O erro pode ter vindo antes dos middlewares que preparam a tela (ex.: a sessão no banco não respondeu com o
+  // servidor sobrecarregado). Sem isto a própria tela de erro quebrava e o navegador mostrava só "Internal Server Error".
+  const L = res.locals;
+  for (const [k, v] of Object.entries(fmt)) if (L[k] === undefined) L[k] = v;
+  if (L.versaoEstaticos === undefined) L.versaoEstaticos = VERSAO_ESTATICOS;
+  if (L.allowSignup === undefined) L.allowSignup = config.allowSignup;
+  if (L.LICITANTE === undefined) L.LICITANTE = LICITANTE;
+  if (L.user === undefined) L.user = req.user || null;
+  if (L.path === undefined) L.path = req.path;
+  if (L.urlAtual === undefined) L.urlAtual = req.originalUrl;
+  if (!Array.isArray(L.flash)) L.flash = [];
+  if (L.csrf === undefined) L.csrf = '';
+  res.status(500).render('erro', { titulo: 'Erro inesperado', mensagem: `Algo deu errado. Tente novamente em instantes. (código ${codigo})`, detalhe, codigo, paginaErro: req.originalUrl }, (e2, html) => {
+    if (!e2) return res.send(html);
+    console.error(`[erro ${codigo}] a tela de erro também falhou:`, e2.message);
+    res.status(500).type('html').send(
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<meta http-equiv="refresh" content="15"><title>LicitaOK</title>'
+      + '<body style="font-family:Georgia,serif;background:#f6f1e7;color:#1f3d2b;text-align:center;padding:15vh 16px">'
+      + `<h1>O servidor está ocupado</h1><p>Esta página recarrega sozinha em alguns segundos. (código ${codigo})</p></body>`);
+  });
 });
 
 (async () => {
