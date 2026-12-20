@@ -42,7 +42,7 @@ function normalize(it) {
     data_publicacao: toDate(pick(it, 'dataPublicacaoPncp', 'dataInclusao')),
     data_abertura: toDate(pick(it, 'dataAberturaProposta')),
     data_encerramento: toDate(pick(it, 'dataEncerramentoProposta')),
-    link: cnpj && ano && seq ? `https://pncp.gov.br/app/editais/${cnpj}/${ano}/${seq}` : null,
+    link: cnpj && ano && seq ? `https://www.pncp.gov.br/app/editais/${cnpj}/${ano}/${seq}` : null,
     link_origem: pick(it, 'linkSistemaOrigem'),
     raw: it,
   };

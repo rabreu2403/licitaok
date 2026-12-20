@@ -231,7 +231,20 @@ let fetchBase = (...a) => fetch(...a);
  * Saída pelo Brasil (src/sources/proxy-br.js): usada direto quando a fonte/site pede; e, se o site responder 403/451 ou
  * derrubar a conexão, tentada uma vez. Se pelo Brasil funcionar, o site fica marcado e os próximos pedidos já saem por lá.
  */
-async function buscar(url, opts = {}) {
+// Sites cujo endereço sem "www" passou a ter certificado só para o "www" (pncp.gov.br desde 17/12/2026:
+// ERR_TLS_CERT_ALTNAME_INVALID): os pedidos vão direto para o endereço que funciona.
+const HOST_CERTO = { 'pncp.gov.br': 'www.pncp.gov.br' };
+function hostCerto(url) {
+  try {
+    const u = new URL(url);
+    if (!HOST_CERTO[u.hostname]) return url;
+    u.hostname = HOST_CERTO[u.hostname];
+    return u.toString();
+  } catch { return url; }
+}
+
+async function buscar(url0, opts = {}) {
+  const url = hostCerto(url0);
   let u;
   try { u = new URL(url); } catch { return fetchBase(url, opts); }
   const br = require('./proxy-br');
@@ -353,6 +366,7 @@ function explicarNode(e, host) {
 }
 
 module.exports = {
+  hostCerto,
   buscar,
   requisitarNode,
   explicar,

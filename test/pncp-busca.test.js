@@ -28,7 +28,7 @@ test('item da busca vira o mesmo registro da API de consulta (mesma chave, mesma
   assert.equal(n.esfera, 'Municipal');
   assert.equal(n.uf, 'MG');
   assert.equal(n.valor_estimado, 135913.32);
-  assert.equal(n.link, 'https://pncp.gov.br/app/editais/10693916000128/2025/3');
+  assert.equal(n.link, 'https://www.pncp.gov.br/app/editais/10693916000128/2025/3');
   assert.equal(n.link_origem, null);
   assert.equal(n.processo, null);
   // Mesmo formato de data da API de consulta ("2025-12-15T07:00:00")

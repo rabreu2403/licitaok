@@ -30,15 +30,15 @@ test('guardar: registro do Compras.gov.br usa o PNCP e guarda Edital e TR pelo T
   const AL2 = require('../src/arquivos-licitacao');
   Module._load = o;
   const pdf = (t) => Buffer.from(`%PDF-1.4 ${t}`);
-  const API = 'https://pncp.gov.br/api/pncp/v1/orgaos/03589068000146/compras/2026/116/arquivos';
+  const API = 'https://www.pncp.gov.br/api/pncp/v1/orgaos/03589068000146/compras/2026/116/arquivos';
   const resp = {
     [API]: JSON.stringify([
-      { sequencialDocumento: 1, url: 'https://pncp.gov.br/f/1', titulo: 'EDITAL_ANS_116_2026.pdf', tipoDocumentoNome: 'Edital' },
-      { sequencialDocumento: 2, url: 'https://pncp.gov.br/f/2', titulo: '30/2026.pdf', tipoDocumentoNome: 'Mapa de Riscos' },
-      { sequencialDocumento: 3, url: 'https://pncp.gov.br/f/3', titulo: '22/2026.pdf', tipoDocumentoNome: 'Estudo Técnico Preliminar' },
-      { sequencialDocumento: 4, url: 'https://pncp.gov.br/f/4', titulo: '140/2026.pdf', tipoDocumentoNome: 'Termo de Referência' },
+      { sequencialDocumento: 1, url: 'https://www.pncp.gov.br/f/1', titulo: 'EDITAL_ANS_116_2026.pdf', tipoDocumentoNome: 'Edital' },
+      { sequencialDocumento: 2, url: 'https://www.pncp.gov.br/f/2', titulo: '30/2026.pdf', tipoDocumentoNome: 'Mapa de Riscos' },
+      { sequencialDocumento: 3, url: 'https://www.pncp.gov.br/f/3', titulo: '22/2026.pdf', tipoDocumentoNome: 'Estudo Técnico Preliminar' },
+      { sequencialDocumento: 4, url: 'https://www.pncp.gov.br/f/4', titulo: '140/2026.pdf', tipoDocumentoNome: 'Termo de Referência' },
     ]),
-    'https://pncp.gov.br/f/1': pdf('edital'), 'https://pncp.gov.br/f/2': pdf('riscos'), 'https://pncp.gov.br/f/3': pdf('etp'), 'https://pncp.gov.br/f/4': pdf('tr'),
+    'https://www.pncp.gov.br/f/1': pdf('edital'), 'https://www.pncp.gov.br/f/2': pdf('riscos'), 'https://www.pncp.gov.br/f/3': pdf('etp'), 'https://www.pncp.gov.br/f/4': pdf('tr'),
   };
   const of = global.fetch;
   global.fetch = async (u) => (resp[String(u)] ? new Response(resp[String(u)], { status: 200 }) : new Response('', { status: 404 }));

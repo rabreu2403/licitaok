@@ -317,6 +317,16 @@ MIGRACOES['2026-12-05-alana-todos-selecionados'] = async () => {
 // Histórico da situação dos editais acompanhados (2026-12-07): importa o que já dá para saber.
 MIGRACOES['2026-12-07-historico-status'] = async () => require('./status-historico').importarAnteriores();
 
+// pncp.gov.br (sem www) passou a ter certificado só para www.pncp.gov.br (17/12/2026): o navegador recusa o link.
+// Troca o endereço nos links já gravados (os novos já saem com www).
+MIGRACOES['2026-12-20-pncp-www'] = async () => {
+  const { rowCount } = await db.query(
+    `UPDATE licitacoes SET link = replace(link, 'https://pncp.gov.br/', 'https://www.pncp.gov.br/'),
+            link_origem = replace(link_origem, 'https://pncp.gov.br/', 'https://www.pncp.gov.br/')
+      WHERE link LIKE 'https://pncp.gov.br/%' OR link_origem LIKE 'https://pncp.gov.br/%'`);
+  return `${rowCount} link(s) do PNCP com www`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

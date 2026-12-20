@@ -18,18 +18,18 @@ function comRespostas(mapa, fn) {
 }
 
 const ARQS = [
-  { sequencialDocumento: 1, url: 'https://pncp.gov.br/a/1', titulo: 'EDITAL_ANS_116_2026_E_ANEXOS.zip', tipoDocumentoNome: 'Edital', tipoDocumentoId: 2 },
-  { sequencialDocumento: 2, url: 'https://pncp.gov.br/a/2', titulo: '30/2026.pdf', tipoDocumentoNome: 'Mapa de Riscos' },
-  { sequencialDocumento: 4, url: 'https://pncp.gov.br/a/4', titulo: '140/2026.pdf', tipoDocumentoNome: 'Termo de Referência', tipoDocumentoId: 4 },
+  { sequencialDocumento: 1, url: 'https://www.pncp.gov.br/a/1', titulo: 'EDITAL_ANS_116_2026_E_ANEXOS.zip', tipoDocumentoNome: 'Edital', tipoDocumentoId: 2 },
+  { sequencialDocumento: 2, url: 'https://www.pncp.gov.br/a/2', titulo: '30/2026.pdf', tipoDocumentoNome: 'Mapa de Riscos' },
+  { sequencialDocumento: 4, url: 'https://www.pncp.gov.br/a/4', titulo: '140/2026.pdf', tipoDocumentoNome: 'Termo de Referência', tipoDocumentoId: 4 },
 ];
-const API = 'https://pncp.gov.br/api/pncp/v1/orgaos/03589068000146/compras/2026/116/arquivos';
+const API = 'https://www.pncp.gov.br/api/pncp/v1/orgaos/03589068000146/compras/2026/116/arquivos';
 
 test('identifica a compra no PNCP venha o registro do PNCP ou do Compras.gov.br', () => {
   const esperado = { cnpj: '03589068000146', ano: 2026, seq: 116 };
   assert.deepStrictEqual(FD.idPncp({ raw: { orgaoEntidade: { cnpj: '03589068000146' }, anoCompra: 2026, sequencialCompra: 116 } }), esperado);
   assert.deepStrictEqual(FD.idPncp({ raw: { orgaoEntidadeCnpj: '03589068000146', anoCompraPncp: 2026, sequencialCompraPncp: 116 } }), esperado);
   assert.deepStrictEqual(FD.idPncp({ raw: {}, numero_controle_pncp: '03589068000146-1-000116/2026' }), esperado);
-  assert.deepStrictEqual(FD.idPncp({ raw: {}, link: 'https://pncp.gov.br/app/editais/03589068000146/2026/116' }), esperado);
+  assert.deepStrictEqual(FD.idPncp({ raw: {}, link: 'https://www.pncp.gov.br/app/editais/03589068000146/2026/116' }), esperado);
   assert.deepStrictEqual(FD.idPncp({ raw: {}, objeto: 'Aviso. Íntegra no PNCP nº 03589068000146-1-000116/2026.' }), esperado);
   assert.strictEqual(FD.idPncp({ raw: {}, link: 'https://www.in.gov.br/web/dou/-/aviso' }), null);
 });
@@ -82,7 +82,7 @@ test('PNCP sem arquivos e página sem documentos: aviso diz onde procurou', () =
   [API]: [],
   'https://cnetmobile.estaleiro.serpro.gov.br/x': '<html>app</html>',
 }, async () => {
-  const r = await FD.localizar({ raw: {}, numero_controle_pncp: '03589068000146-1-000116/2026', link: 'https://pncp.gov.br/app/editais/03589068000146/2026/116', link_origem: 'https://cnetmobile.estaleiro.serpro.gov.br/x', fontes: ['comprasgov'] });
+  const r = await FD.localizar({ raw: {}, numero_controle_pncp: '03589068000146-1-000116/2026', link: 'https://www.pncp.gov.br/app/editais/03589068000146/2026/116', link_origem: 'https://cnetmobile.estaleiro.serpro.gov.br/x', fontes: ['comprasgov'] });
   assert.strictEqual(r.lista.length, 0);
   assert.match(r.aviso, /no PNCP nem na página da fonte/);
 }));

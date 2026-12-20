@@ -48,7 +48,7 @@ test('PNCP normalize', () => {
     orgaoEntidade: { cnpj: '123', razaoSocial: 'ORG', esferaId: 'M' }, unidadeOrgao: { ufSigla: 'SP', municipioNome: 'Santos' }, valorTotalEstimado: 10.5,
     dataEncerramentoProposta: '2026-12-01T10:00:00' });
   assert.strictEqual(n.chave, '1-1-1/2026');
-  assert.strictEqual(n.link, 'https://pncp.gov.br/app/editais/123/2026/7');
+  assert.strictEqual(n.link, 'https://www.pncp.gov.br/app/editais/123/2026/7');
   assert.strictEqual(n.esfera, 'Municipal');
   assert.strictEqual(n.modalidade, 'Pregão - Eletrônico');
 });
