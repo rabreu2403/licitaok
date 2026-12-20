@@ -9,12 +9,13 @@
  *    vêm da mesma API do PNCP. Sem número do PNCP, tenta a página do sistema de origem.
  *  - Diário Oficial da União: o aviso não traz o arquivo. Lê a página do aviso e procura o número
  *    do PNCP (aí usa a API do PNCP) ou o endereço onde o edital está disponível.
+ *  - ComprasBR: API pública que os botões "Baixar" da página usam (src/sources/comprasbr.js).
  *  - Licitar Digital (portal próprio da Cemig e plataforma geral): documentos pela API pública do processo.
  *  - Páginas web / RSS (prefeituras, diários estaduais): lê a página da licitação e pega os links
  *    de PDF/ZIP, classificados pelo texto do link e pelo nome do arquivo.
  *
  * Resultado de localizar(): { lista: [{ titulo, tipoInformado, tipoId, url, seq }], origem, aviso }.
- * O tipo de cada arquivo (edital, tr, qa, anexo) é definido por quem chama.
+ * O tipo de cada arquivo (edital, tr, qa, anexo) é definido por quem chama, salvo quando a fonte já diz (campo tipo).
  */
 const { getJson, getText } = require('./sources/http');
 const { stripHtml, decodeEntities } = require('./sources/text');
@@ -66,6 +67,8 @@ async function listaPncp({ cnpj, ano, seq }) {
 }
 
 const EXT_DOC = /\.(pdf|zip|rar|7z|docx?|odt)(\?|#|$)/i;
+// PDFs do rodapé/menu do site (não são do processo): a página do ComprasBR trazia só estes dois.
+const INSTITUCIONAL = /pol[ií]tica[-_ ]*de[-_ ]*privacidade|termos?[-_ ]*de[-_ ]*uso|pol[ií]tica[-_ ]*de[-_ ]*cookies|regulamento[-_ ]*comprasbr|termo[-_ ]*de[-_ ]*ades[aã]o/i;
 const TEXTO_DOC = /edital|termo\s*de\s*refer|projeto\s*b[aá]sico|anexo|instrumento\s*convocat|especifica[cç]|download|baixar|arquivo|esclarec|impugna|errata/i;
 
 /**
@@ -85,6 +88,7 @@ function linksDeDocumentos(html, baseUrl) {
     const ehArquivo = EXT_DOC.test(url);
     if (!ehArquivo && !(TEXTO_DOC.test(texto) && /download|arquivo|anexo|documento|file|getfile|visualizar/i.test(url))) continue;
     if (out.has(url)) continue;
+    if (INSTITUCIONAL.test(arquivo) || INSTITUCIONAL.test(texto)) continue;
     const titulo = texto && texto.length > 3 && texto.toLowerCase() !== arquivo.toLowerCase()
       ? (ehArquivo && arquivo ? `${texto} (${arquivo})` : texto)
       : arquivo || texto || url;
@@ -163,6 +167,17 @@ async function localizar(l) {
       erros.push('o Canal do Fornecedor Sebrae não tem arquivos publicados para este processo');
     } catch (e) {
       erros.push(`Canal do Fornecedor Sebrae (${e.message})`);
+    }
+  }
+  // ComprasBR: a página é WordPress com o sistema num iframe; os arquivos vêm da API pública dos botões "Baixar".
+  const CBR = require('./sources/comprasbr');
+  if (CBR.ehComprasbr(l)) {
+    try {
+      const lista = await CBR.documentos(l);
+      if (lista.length) return { lista, origem: 'ComprasBR' };
+      erros.push('o ComprasBR não tem arquivos publicados para este processo');
+    } catch (e) {
+      erros.push(`ComprasBR (${e.message})`);
     }
   }
   // Portal próprio na Licitar Digital (ex.: Cemig): o edital é o ZIP indicado pela própria busca do portal.

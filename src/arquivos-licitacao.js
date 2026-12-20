@@ -126,7 +126,8 @@ async function executar(licitacaoId, forcar) {
     await db.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=$2, arquivos_origem=NULL WHERE id=$1', [licitacaoId, achado.aviso]);
     return { baixados: [], ignorados: [], semPncp: true };
   }
-  const lista = achado.lista.map((a) => ({ ...a, tipo: tipoDoArquivo(a.tipoInformado, a.titulo, a.tipoId) }));
+  // tipo vindo da fonte (ex.: ComprasBR diz qual é o edital e qual é o aviso) vale; senão, pelo tipo informado e o nome.
+  const lista = achado.lista.map((a) => ({ ...a, tipo: a.tipo || tipoDoArquivo(a.tipoInformado, a.titulo, a.tipoId) }));
   const { baixados, ignorados } = await baixarArquivos(lista);
 
   // Guarda: Edital e TR com o conteúdo (PDF; os de dentro do ZIP também); o resto só com o link.
