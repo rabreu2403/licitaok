@@ -867,7 +867,11 @@ span.ag-chave { cursor: default; }
   .lista-topo .abas a { flex: 1; text-align: center; }
 }
 @media (max-width: 600px) {
-  .lista-topo .abas a { white-space: nowrap; padding: .5rem .6rem; }
+  /* Três abas (A avaliar | Fiquei na dúvida | Acompanhando) numa linha só: número embaixo do nome. */
+  .lista-topo .abas { flex-wrap: nowrap; border-radius: 18px; }
+  .lista-topo .abas a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem;
+    white-space: nowrap; padding: .45rem .25rem; font-size: .8rem; line-height: 1.15; border-radius: 14px; min-width: 0; }
+  .lista-topo .abas .qtd { margin-left: 0; }
   /* Item no celular: nota no canto e texto na largura toda (antes sobrava uma coluna vazia à esquerda) */
   .item { display: block; position: relative; }
   .item-nota { position: absolute; top: 1rem; right: 1rem; }

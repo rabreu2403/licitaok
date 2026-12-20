@@ -1,20 +1,23 @@
-<%- include('partials/header', { titulo: 'A ser verificado' }) %>
+<%- include('partials/header', { titulo: 'Fiquei na dúvida' }) %>
 <div class="pagina-topo">
-  <h1>A verificar <span class="destaque"><%= itens.length.toLocaleString('pt-BR') %></span></h1>
-  <div class="abas">
-    <a href="/licitacoes?compat=1&amp;ordem=aderencia&amp;abertas=1">Compatíveis com o perfil</a>
-    <a href="/a-verificar<%= abertas ? '' : '?todas=1' %>" class="on">A verificar</a>
-    <a href="/licitacoes?abertas=1">Todas</a>
-  </div>
+  <h1>Fiquei na dúvida</h1>
+</div>
+<%# Aba do meio da tela Licitações: "A avaliar" | "Fiquei na dúvida" | "Acompanhando" (ex-"A verificar", 2026-12-20). %>
+<div class="lista-topo">
+  <nav class="abas abas-lista">
+    <a href="/licitacoes">A avaliar <b class="qtd"><%= contagem.avaliar.toLocaleString('pt-BR') %></b></a>
+    <a href="/a-verificar<%= abertas ? '' : '?todas=1' %>" class="on">Fiquei na dúvida <b class="qtd"><%= itens.length.toLocaleString('pt-BR') %></b></a>
+    <a href="/licitacoes?lista=analise">Acompanhando <b class="qtd"><%= contagem.analise.toLocaleString('pt-BR') %></b></a>
+  </nav>
 </div>
 <p class="muted">Editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, ou com um item que o <a href="/empresa/catalogo">Catálogo Inteligente</a> sugeriu e ainda não foi revisado, mas sem nenhum produto/serviço confirmado. Também entram os editais que o <strong>filtro por significado</strong> (≈) acha parecidos com o que a empresa acompanha, mesmo escritos com outras palavras; a nota do Perfil não muda. Assim uma boa oportunidade não some só porque o perfil ainda não a conhece. Abra o edital e decida: acompanhar, reportar "Não tem relevância", ou confirmar o item no Catálogo.</p>
 <p><a href="/a-verificar<%= abertas ? '?todas=1' : '' %>" class="muted"><%= abertas ? 'Incluir encerradas' : 'Só abertas' %></a></p>
-<% if (!itens.length) { %><section class="card"><p class="muted">Nada a verificar<%= abertas ? ' entre as licitações abertas' : '' %>.</p></section><% } %>
+<% if (!itens.length) { %><section class="card"><p class="muted">Nenhum edital em dúvida<%= abertas ? ' entre as licitações abertas' : '' %>.</p></section><% } %>
 <% for (const it of itens) { %>
 <% const pz = prazo(it.data_encerramento); %>
 <article class="item simples">
   <div class="item-topo">
-    <span class="tag verificar">A verificar</span>
+    <span class="tag verificar">Fiquei na dúvida</span>
     <% for (const p of it.palavras) { %><span class="tag especial-palavra">★ <%= p %></span><% } %>
     <% for (const p of (it.catalogo || [])) { %><span class="tag catalogo-ia" title="Item sugerido pelo Catálogo Inteligente, ainda não confirmado">◆ <%= p %></span><% } %>
     <% if (it.parecido) { %><span class="tag semantica" title="Filtro por significado: o texto deste edital é parecido com <%= it.parecido %> (semelhança <%= Math.round(it.semelhanca * 100) %>%)">≈ parecido com <%= it.parecido %></span><% } %>

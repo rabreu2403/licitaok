@@ -68,14 +68,17 @@ test('semantica: limiar padrão com poucas marcações; calibrado separa acompan
   assert.strictEqual(cal.barrados, 6, JSON.stringify(cal));
 });
 
-test('semantica: tela A verificar mostra o parecido', async () => {
+test('semantica: tela Fiquei na dúvida mostra o parecido', async () => {
   const html = await ejs.renderFile(path.join(__dirname, '../views/verificar.ejs'), {
     user: { id: 1, role: 'admin', name: 'A', company_name: 'X' }, csrf: 't', flash: [], path: '/a-verificar', ...require('../src/format'),
-    abertas: true, STATUS: {},
+    abertas: true, STATUS: {}, contagem: { avaliar: 12, analise: 3, duvida: 1 },
     itens: [{ id: 5, objeto: 'Fábrica de software', palavras: [], catalogo: [], cnpjs: ['KRON'], parecido: 'o edital acompanhado "Software sob demanda"', semelhanca: 0.83 }],
   });
   assert.match(html, /≈ parecido com o edital acompanhado/);
   assert.match(html, /83%/);
+  // Aba do meio, entre "A avaliar" e "Acompanhando" (ex-"A verificar").
+  assert.match(html, /A avaliar <b class="qtd">12<\/b>[\s\S]*Fiquei na dúvida <b class="qtd">1<\/b>[\s\S]*Acompanhando <b class="qtd">3<\/b>/);
+  assert.doesNotMatch(html, /A verificar/);
 });
 
 test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota do Perfil', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
