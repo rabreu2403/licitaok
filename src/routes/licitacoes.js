@@ -42,13 +42,17 @@ async function listaFontes() {
  * `acompanhados`: a consulta tem o JOIN `favoritos f` da empresa. Aí os filtros automáticos (aderência mínima,
  * modalidades do perfil e licitação oculta de Diário Oficial) não tiram da lista um edital que a empresa
  * acompanha: o que está em análise aparece sempre na aba "Em análise". Os filtros escolhidos na tela
- * (texto, UF, modalidade, valor, propostas abertas, data) continuam valendo para todos.
+ * (texto, UF, modalidade, valor, data) continuam valendo para todos; "propostas abertas" não tira o acompanhado.
  */
 function whereCompleto(p, companyId, values = [], { acompanhados = false } = {}) {
-  const { where, values: v } = montarWhere(p, values, { semOculta: true });
+  // "Só propostas abertas" (ligado por padrão na tela) também não tira um edital acompanhado: com o prazo vencido ele
+  // continua no Acompanhamento, então a aba "Acompanhando" tem de contar igual ao menu (2026-12-20).
+  const abertasAuto = acompanhados && p.abertas;
+  const { where, values: v } = montarWhere(abertasAuto ? { ...p, abertas: '' } : p, values, { semOculta: true });
   v.push(companyId);
   const ci = v.length;
   const conds = ['NOT l.oculta'];
+  if (abertasAuto) conds.push('(l.data_encerramento IS NULL OR l.data_encerramento >= now())');
   let usaCi = false;
   // Sem modalidade escolhida na tela, só aparecem as modalidades marcadas no perfil do licitante,
   // em qualquer busca (não só nos "compatíveis"): Dispensa desmarcada no perfil = nenhuma Dispensa na lista.
@@ -88,8 +92,11 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     const { where, values } = whereCompleto(p, req.user.company_id, [], { acompanhados: true });
     values.push(req.user.company_id);
     const ci = values.length;
+    // "Acompanhando" conta só os editais dos CNPJs em que o usuário está habilitado, como o menu Acompanhamento.
+    values.push(req.user.id);
+    const ACOMP_MEU = `(${ACOMPANHADO_SQL} ${usuarioCnpjs.filtroSql(req.user, 'f', values.length)})`;
     const { rows: [cont] } = await db.query(
-      `SELECT count(*) FILTER (WHERE NOT ${JA_DECIDIDO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMPANHADO_SQL})::int AS analise
+      `SELECT count(*) FILTER (WHERE NOT ${JA_DECIDIDO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMP_MEU})::int AS analise
          FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci} ${where}`, values);
     const total = cont[lista];
     // A tela padrão é exatamente a contagem do menu (número ao lado de "Licitações"): aproveita para atualizar o cache.
@@ -99,7 +106,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
                 coalesce(l.plataforma, '') AS plataforma, l.link_origem, l.informacao_complementar,
-                f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMPANHADO_SQL} AS acompanhado, ${JA_DECIDIDO_SQL} AS decidido, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
+                f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMP_MEU} AS acompanhado, ${JA_DECIDIDO_SQL} AS decidido, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
                 o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
