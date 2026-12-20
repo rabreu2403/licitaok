@@ -560,7 +560,7 @@ const SISTEMA_REVISAO = `Você revisa o CATÁLOGO INTELIGENTE de uma empresa no 
 
 Como o catálogo funciona:
 - Item confirmado: o nome e os sinônimos contam como produto/serviço da empresa; edital que cita dá nota 4 ou 5.
-- Item sugerido (não revisado): edital que cita vai para "A verificar", sem nota alta.
+- Item sugerido (não revisado): edital que cita vai para "Fiquei na dúvida", sem nota alta.
 - Item recusado: não conta.
 - Caso de sucesso: edital parecido ganha +1 na nota.
 - Palavras excluídas (empresa toda): edital com a palavra recebe nota 1. Combinações com & (ex.: "locação & veículos"): o edital precisa ter todas as partes perto umas das outras (até 10 palavras) e prevalecem sobre palavras excluídas. Termos fracos (por CNPJ): sozinhos não dão nota alta.
@@ -629,7 +629,7 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
   const linhas = [
     `Período analisado: últimos ${dias} dias.`, '',
     'CNPJs:', ...cnpjs.map((c) => `- cnpj_id ${c.id}: ${c.razao_social || c.cnpj}. Produtos/serviços: ${(c.palavras_chave || []).join(', ') || '—'}. Termos fracos: ${(c.termos_fracos || []).join(', ') || '—'}`), '',
-    itens.length ? 'Catálogo (item_id · status · nome · sinônimos · editais em "A verificar"):' : 'Catálogo: vazio (ainda não gerado).',
+    itens.length ? 'Catálogo (item_id · status · nome · sinônimos · editais em "Fiquei na dúvida"):' : 'Catálogo: vazio (ainda não gerado).',
     ...itens.map((i) => `- item_id ${i.id} · cnpj_id ${i.cnpj_id} · ${i.status} · ${i.nome}${i.sinonimos.length ? ` · também: ${i.sinonimos.join(', ')}` : ''} · ${(usos.find((u) => u.cnpj_id === i.cnpj_id && u.nome === i.nome) || {}).n || 0}`),
     '', 'Casos de sucesso ativos:', ...casos.map((k) => `- ${nomeCnpj(k.cnpj_id)}: ${k.titulo}${k.orgao ? ` · ${k.orgao}` : ''}${k.ano ? ` · ${k.ano}` : ''}`),
     '', `Palavras excluídas: ${(co.palavras_excluir || []).join(', ') || '—'}`, `Combinações: ${(co.palavras_combinadas || []).join('; ') || '—'}`,

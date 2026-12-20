@@ -41,7 +41,7 @@
 <% if (locals.semantica) { const S = locals.semantica; %>
 <section class="card" id="significado">
   <h2>≈ Filtro por significado</h2>
-  <p class="muted">Compara o sentido do texto de cada edital com o que cada CNPJ acompanha, os itens confirmados do Catálogo e os casos de sucesso, e desconta o que foi marcado "sem relevância" (com os comentários). Acha editais escritos com outras palavras e manda para <a href="/a-verificar">A verificar</a> só os que o Perfil não achou. A nota do Perfil não muda.</p>
+  <p class="muted">Compara o sentido do texto de cada edital com o que cada CNPJ acompanha, os itens confirmados do Catálogo e os casos de sucesso, e desconta o que foi marcado "sem relevância" (com os comentários). Acha editais escritos com outras palavras e manda para <a href="/a-verificar">Fiquei na dúvida</a> só os que o Perfil não achou. A nota do Perfil não muda.</p>
   <% if (!S.configurado) { %>
     <p><span class="tag verificar">Desligado</span> Falta o secret <code>VOYAGE_API_KEY</code> (Voyage AI) nos Secrets do Replit.</p>
   <% } else { %>

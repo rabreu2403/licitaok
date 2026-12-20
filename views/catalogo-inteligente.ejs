@@ -3,10 +3,10 @@
 <h1>Catálogo Inteligente</h1>
 <p class="muted">A IA lê as atividades (CNAE) de cada CNPJ, o perfil da empresa e o site, e monta uma lista de produtos e serviços concretos, escritos como aparecem nos editais. O catálogo <strong>pontua, não corta</strong>:</p>
 <ul class="muted cat-legenda">
-  <li><span class="tag catalogo-ia">Sugerido</span> ainda não revisado: o edital que cita o item vai para <a href="/a-verificar">A verificar</a>, em vez de sumir. A nota não sobe.</li>
+  <li><span class="tag catalogo-ia">Sugerido</span> ainda não revisado: o edital que cita o item vai para <a href="/a-verificar">Fiquei na dúvida</a>, em vez de sumir. A nota não sobe.</li>
   <li><span class="tag ok">Confirmado</span> conta como produto/serviço do CNPJ (nome e sinônimos): nota 4 ou 5 quando aparece no objeto.</li>
   <li><span class="tag claro">Recusado</span> não conta e não volta a ser sugerido.</li>
-  <li><span class="tag fav">Caso de sucesso</span> lido dos seus documentos: edital parecido ganha <strong>+1</strong> na nota, ou vai para A verificar se não tiver produto confirmado.</li>
+  <li><span class="tag fav">Caso de sucesso</span> lido dos seus documentos: edital parecido ganha <strong>+1</strong> na nota, ou vai para Fiquei na dúvida se não tiver produto confirmado.</li>
   <li><strong>Aprendizado:</strong> ao marcar "Não tem relevância", escolha o motivo. Toda semana a IA lê os motivos, os editais acompanhados e os pareceres e sugere ajustes, que você aceita ou recusa.</li>
 </ul>
 <% if (!ligado) { %><div class="flash aviso">A IA ainda não está configurada nesta instalação. O administrador da plataforma precisa incluir a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit.</div><% } %>
@@ -66,7 +66,7 @@
           <strong><%= i.nome %></strong>
           <span class="tag claro"><%= i.tipo === 'produto' ? 'Produto' : 'Serviço' %></span>
           <span class="tag <%= i.origem === 'site' || i.origem === 'documento' ? 'fav' : '' %>"><%= { site: 'do site', manual: 'manual', documento: 'de documento' }[i.origem] || 'do CNAE' %></span>
-          <% if (i.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= i.editais %> edital(is) em A verificar</a><% } %>
+          <% if (i.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= i.editais %> edital(is) em Fiquei na dúvida</a><% } %>
           <% if (i.sinonimos.length) { %><br><small class="muted">Também: <%= i.sinonimos.join(', ') %></small><% } %>
           <% if (i.evidencia) { %><br><small class="muted cat-evid"><%= i.evidencia %></small><% } %>
           <% if ((i.categorias || []).length) { %><br><small class="muted"><% for (const k of i.categorias) { %><%= k.tipo === 'material' ? 'CATMAT' : 'CATSER' %> <%= k.codigo %> <%= k.nome %>; <% } %></small><% } %>
@@ -141,7 +141,7 @@
     <div class="cat linha cat-caso <%= k.ativo ? '' : 'off' %>">
       <span class="cat-corpo">
         <strong><%= k.titulo %></strong>
-        <% if (k.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= k.editais %> edital(is) em A verificar</a><% } %>
+        <% if (k.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= k.editais %> edital(is) em Fiquei na dúvida</a><% } %>
         <br><small class="muted"><%= [k.orgao, k.ano, k.valor].filter(Boolean).join(' · ') %><%= [k.orgao, k.ano, k.valor].filter(Boolean).length ? ' · ' : '' %><%= k.objeto %></small>
         <% if (k.termos.length) { %><br><small class="muted">Edital parecido: <%= k.termos.join(', ') %></small><% } %>
       </span>

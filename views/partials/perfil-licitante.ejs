@@ -9,7 +9,7 @@
     <div class="chips col"><% for (const v of LICITANTE.ADMINISTRACOES) { %><label class="chip"><input type="checkbox" name="lic_administracao" value="<%= v %>" <%= (sel.administracoes || []).includes(v) ? 'checked' : '' %>> <%= v %></label><% } %></div></div>
 </div>
 <div><strong>Modalidades de interesse</strong>
-  <p class="muted"><small>Nada marcado = todas. Editais das modalidades não marcadas não aparecem na busca, nos alertas nem no "A verificar".</small></p>
+  <p class="muted"><small>Nada marcado = todas. Editais das modalidades não marcadas não aparecem na busca, nos alertas nem no "Fiquei na dúvida".</small></p>
   <div class="chips"><% for (const [v, t] of LICITANTE.LISTA_MODALIDADES) { %><label class="chip"><input type="checkbox" name="lic_modalidade" value="<%= v %>" <%= (sel.modalidades || []).map(String).includes(v) ? 'checked' : '' %>> <%= t %></label><% } %></div>
 </div>
 <details><summary class="muted"><small>Exemplos</small></summary>

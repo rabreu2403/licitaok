@@ -81,6 +81,35 @@ function whereCompleto(p, companyId, values = [], { acompanhados = false } = {})
 const NOTA_SQL = (ci) => `(SELECT max(a.nota) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci})`;
 const ESPECIAL_SQL = (ci) => `(SELECT bool_or(cardinality(a.especiais) > 0 AND NOT a.verificar) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci})`;
 
+/**
+ * WHERE das abas da tela Licitações ("A avaliar" e "Acompanhando"), com o índice da empresa e o filtro de
+ * acompanhados dos CNPJs em que o usuário está habilitado (como o menu Acompanhamento).
+ */
+function consultaAbas(p, user) {
+  const { where, values } = whereCompleto(p, user.company_id, [], { acompanhados: true });
+  values.push(user.company_id);
+  const ci = values.length;
+  values.push(user.id);
+  const ACOMP_MEU = `(${ACOMPANHADO_SQL} ${usuarioCnpjs.filtroSql(user, 'f', values.length)})`;
+  return { where, values, ci, ACOMP_MEU };
+}
+
+// Números das três abas: "A avaliar", "Fiquei na dúvida" (ex-"A verificar", só abertas) e "Acompanhando".
+async function contarAbas(where, values, ci, ACOMP_MEU, companyId) {
+  const [{ rows: [cont] }, duvida] = await Promise.all([
+    db.query(
+      `SELECT count(*) FILTER (WHERE NOT ${JA_DECIDIDO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMP_MEU})::int AS analise
+         FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci} ${where}`, values),
+    contarDuvida(companyId),
+  ]);
+  return { ...cont, duvida };
+}
+
+// Parâmetros da tela padrão de Licitações (sem nada na URL): compatíveis com aderência 3+ quando há perfil, só abertas.
+function paramsPadrao(perfilOk) {
+  return perfilOk ? { abertas: '1', compat: '1', ordem: 'aderencia', aderencia_min: '3' } : { abertas: '1' };
+}
+
 router.get('/licitacoes', requireLogin, async (req, res, next) => {
   try {
     // Lembra a busca (com filtros e página) para voltar a ela depois de marcar um edital como sem relevância.
@@ -98,15 +127,8 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
 
     // Duas abas sobre o mesmo resultado: "A avaliar" (ainda não acompanhados) e "Em análise" (já em acompanhamento).
     const lista = req.query.lista === 'analise' ? 'analise' : 'avaliar';
-    const { where, values } = whereCompleto(p, req.user.company_id, [], { acompanhados: true });
-    values.push(req.user.company_id);
-    const ci = values.length;
-    // "Acompanhando" conta só os editais dos CNPJs em que o usuário está habilitado, como o menu Acompanhamento.
-    values.push(req.user.id);
-    const ACOMP_MEU = `(${ACOMPANHADO_SQL} ${usuarioCnpjs.filtroSql(req.user, 'f', values.length)})`;
-    const { rows: [cont] } = await db.query(
-      `SELECT count(*) FILTER (WHERE NOT ${JA_DECIDIDO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMP_MEU})::int AS analise
-         FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci} ${where}`, values);
+    const { where, values, ci, ACOMP_MEU } = consultaAbas(p, req.user);
+    const cont = await contarAbas(where, values, ci, ACOMP_MEU, req.user.company_id);
     const total = cont[lista];
     // A tela padrão é exatamente a contagem do menu (número ao lado de "Licitações"): aproveita para atualizar o cache.
     if (!Object.keys(req.query).length) novas.guardar(req.user.company_id, perfilOk ? cont.avaliar : 0);
@@ -529,9 +551,28 @@ router.post('/filtros/:id/excluir', requireLogin, async (req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// "A ser verificado": palavra especial ou item sugerido do Catálogo Inteligente localizado, mas sem
-// produto/serviço confirmado.
+// "Fiquei na dúvida" (antes "A verificar"; a URL /a-verificar continua): palavra especial ou item sugerido do
+// Catálogo Inteligente localizado, mas sem produto/serviço confirmado; ou parecido pelo filtro por significado.
+// É a aba do meio da tela Licitações, entre "A avaliar" e "Acompanhando" (pedido do Roberto, 2026-12-20).
 // ---------------------------------------------------------------------------------------------
+const DUVIDA_ESPECIAL_SQL = `a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
+          AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)`;
+const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
+          AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = s.company_id AND b.nota >= 3)
+          AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id AND i.cnpj_id = s.cnpj_id)`;
+const ABERTA_SQL = 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())';
+
+// Número da aba "Fiquei na dúvida" (só abertas, como a aba mostra por padrão).
+async function contarDuvida(companyId) {
+  const { rows: [r] } = await db.query(
+    `SELECT count(*)::int AS n FROM (
+       SELECT a.licitacao_id FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id WHERE ${DUVIDA_ESPECIAL_SQL} ${ABERTA_SQL}
+       UNION
+       SELECT s.licitacao_id FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id WHERE ${DUVIDA_SEMANTICA_SQL} ${ABERTA_SQL}) x`,
+    [companyId]);
+  return r.n;
+}
+
 router.get('/a-verificar', requireLogin, async (req, res, next) => {
   try {
     const abertas = req.query.todas !== '1';
@@ -545,9 +586,8 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
          LEFT JOIN LATERAL unnest(a.especiais) AS p(esp) ON true
          LEFT JOIN LATERAL unnest(a.catalogo) AS k(item) ON true
          LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = a.company_id
-        WHERE a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
-          AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)
-          ${abertas ? 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())' : ''}
+        WHERE ${DUVIDA_ESPECIAL_SQL}
+          ${abertas ? ABERTA_SQL : ''}
         GROUP BY l.id ORDER BY l.data_publicacao DESC NULLS LAST, l.id DESC LIMIT 200`, [req.user.company_id]);
     // Filtro por significado (src/semantica.js): parecido com o que o CNPJ acompanha, mas o Perfil não achou (nota 1–2).
     const { rows: sem } = await db.query(
@@ -557,10 +597,8 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
               max(f.status) AS fav_status
          FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id JOIN empresa_cnpjs e ON e.id = s.cnpj_id
          LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = s.company_id
-        WHERE s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
-          AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = s.company_id AND b.nota >= 3)
-          AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id AND i.cnpj_id = s.cnpj_id)
-          ${abertas ? 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())' : ''}
+        WHERE ${DUVIDA_SEMANTICA_SQL}
+          ${abertas ? ABERTA_SQL : ''}
         GROUP BY l.id ORDER BY max(s.semelhanca) DESC LIMIT 200`, [req.user.company_id]);
     const porId = new Map(itens.map((it) => [String(it.id), it]));
     for (const r of sem) {
@@ -569,7 +607,11 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
       itens.push({ ...r, palavras: [], catalogo: [] });
     }
     itens.sort((a, b) => (new Date(b.data_publicacao || 0) - new Date(a.data_publicacao || 0)) || (Number(b.id) - Number(a.id)));
-    res.render('verificar', { itens, abertas, STATUS });
+    // As abas mostram os mesmos números da tela padrão de Licitações.
+    const perfilOk = await temPerfil(req.user.company_id);
+    const { where, values, ci, ACOMP_MEU } = consultaAbas(paramsPadrao(perfilOk), req.user);
+    const contagem = await contarAbas(where, values, ci, ACOMP_MEU, req.user.company_id);
+    res.render('verificar', { itens, abertas, STATUS, contagem });
   } catch (e) { next(e); }
 });
 

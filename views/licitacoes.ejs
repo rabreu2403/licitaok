@@ -24,7 +24,6 @@
     <span class="abas-rotulo">Mostrar</span>
     <div class="abas">
       <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
-      <a href="/a-verificar">A verificar</a>
       <a href="/licitacoes?<%= qs({ compat: '', pagina: '' }) %>" class="<%= !p.compat ? 'on' : '' %>">Todas</a>
     </div>
   </div>
@@ -76,6 +75,7 @@
 <div class="lista-topo">
   <nav class="abas abas-lista">
     <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar <b class="qtd"><%= contagem.avaliar.toLocaleString('pt-BR') %></b></a>
+    <a href="/a-verificar" title="Editais que o perfil não confirmou, mas que podem interessar">Fiquei na dúvida <b class="qtd"><%= contagem.duvida.toLocaleString('pt-BR') %></b></a>
     <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Acompanhando <b class="qtd"><%= contagem.analise.toLocaleString('pt-BR') %></b></a>
   </nav>
   <% if (ultimaSync) { %><small class="muted atualizado">Atualizado em <%= dataHora(ultimaSync) %></small><% } %>
