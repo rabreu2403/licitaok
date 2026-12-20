@@ -59,6 +59,7 @@
 :where([data-tema="escuro"]) tr.inpi-novo td { background: #292615; }
 :where([data-tema="escuro"]) tr.inpi-acao td { background: #291715; }
 :where([data-tema="escuro"]) .tag.catalogo-ia { background: #2e2817; color: #ebcea1; }
+:where([data-tema="escuro"]) .tag.semantica { background: #17262e; color: #a8cfe3; }
 :where([data-tema="escuro"]) .grupo-fontes.fonte-problemas { background: #261513; }
 :where([data-tema="escuro"]) .fonte-problemas > summary strong { color: #e69089; }
 :where([data-tema="escuro"]) .grupo-fontes { border: 1px solid #3e4c45; background: #241f12; }

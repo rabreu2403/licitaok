@@ -179,6 +179,9 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
       Object.assign(n, { nota: r.nota, termos: r.termos || [], motivo: r.motivo, especiais: r.especiais || [], verificar: !!r.verificar });
     }
     notas.sort((a, b) => b.nota - a.nota || a.id - b.id);
+    // Filtro por significado (src/semantica.js): sinal à parte, não muda a nota.
+    const semantica = await require('../semantica').explicar(req.user.company_id, id).catch(() => new Map());
+    for (const n of notas) n.semantica = semantica.get(n.id) || null;
     const nomes = Object.fromEntries((await listaFontes()).map((f) => [f.slug, f.nome]));
     l.fontes = (l.fontes || []).filter((f) => nomes[f]); // sem etiqueta de Diário Oficial (aparecem à parte em l.diarios)
     const { rows: [org] } = await db.query('SELECT * FROM orgaos WHERE cnpj = $1', [l.orgao_cnpj || '']);
@@ -529,6 +532,26 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)
           ${abertas ? 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())' : ''}
         GROUP BY l.id ORDER BY l.data_publicacao DESC NULLS LAST, l.id DESC LIMIT 200`, [req.user.company_id]);
+    // Filtro por significado (src/semantica.js): parecido com o que o CNPJ acompanha, mas o Perfil não achou (nota 1–2).
+    const { rows: sem } = await db.query(
+      `SELECT l.id, l.objeto, l.modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
+              l.data_publicacao, l.data_encerramento, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
+              (array_agg(s.parecido ORDER BY s.semelhanca DESC))[1] AS parecido, max(s.semelhanca) AS semelhanca,
+              max(f.status) AS fav_status
+         FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id JOIN empresa_cnpjs e ON e.id = s.cnpj_id
+         LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = s.company_id
+        WHERE s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
+          AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = s.company_id AND b.nota >= 3)
+          AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id AND i.cnpj_id = s.cnpj_id)
+          ${abertas ? 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())' : ''}
+        GROUP BY l.id ORDER BY max(s.semelhanca) DESC LIMIT 200`, [req.user.company_id]);
+    const porId = new Map(itens.map((it) => [String(it.id), it]));
+    for (const r of sem) {
+      const ja = porId.get(String(r.id));
+      if (ja) { ja.parecido = r.parecido; ja.semelhanca = r.semelhanca; continue; }
+      itens.push({ ...r, palavras: [], catalogo: [] });
+    }
+    itens.sort((a, b) => (new Date(b.data_publicacao || 0) - new Date(a.data_publicacao || 0)) || (Number(b.id) - Number(a.id)));
     res.render('verificar', { itens, abertas, STATUS });
   } catch (e) { next(e); }
 });
