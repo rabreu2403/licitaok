@@ -606,13 +606,37 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
       if (ja) { ja.parecido = r.parecido; ja.semelhanca = r.semelhanca; continue; }
       itens.push({ ...r, palavras: [], catalogo: [] });
     }
-    itens.sort((a, b) => (new Date(b.data_publicacao || 0) - new Date(a.data_publicacao || 0)) || (Number(b.id) - Number(a.id)));
+    // Ordem: por padrão, os mais parecidos com o que a empresa acompanha (e menos com o que marcou "sem relevância")
+    // primeiro; ?ordem=recentes volta à ordem de publicação. Edital ainda sem vetor fica no fim, pelos mais recentes.
+    const ordem = req.query.ordem === 'recentes' ? 'recentes' : 'relevancia';
+    const rank = await require('../semantica').ranquear(req.user.company_id, itens.map((it) => it.id)).catch(() => new Map());
+    for (const it of itens) it.rank = rank.get(String(it.id)) || null;
+    const porData = (a, b) => (new Date(b.data_publicacao || 0) - new Date(a.data_publicacao || 0)) || (Number(b.id) - Number(a.id));
+    itens.sort(ordem === 'recentes' ? porData
+      : (a, b) => (!!b.rank - !!a.rank) || (a.rank && b.rank ? b.rank.saldo - a.rank.saldo : 0) || porData(a, b));
     // As abas mostram os mesmos números da tela padrão de Licitações.
     const perfilOk = await temPerfil(req.user.company_id);
     const { where, values, ci, ACOMP_MEU } = consultaAbas(paramsPadrao(perfilOk), req.user);
     const contagem = await contarAbas(where, values, ci, ACOMP_MEU, req.user.company_id);
-    res.render('verificar', { itens, abertas, STATUS, contagem });
+    res.render('verificar', { itens, abertas, STATUS, contagem, ordem });
   } catch (e) { next(e); }
+});
+
+// Botão "Re-ranquear agora" (topo de "Fiquei na dúvida" e Perfil > Acerto da seleção): refaz o filtro por significado
+// da empresa com as marcações mais recentes, sem esperar o fim da próxima coleta.
+router.post('/a-verificar/reranquear', requireLogin, async (req, res) => {
+  const volta = req.body && req.body.volta === 'acerto' ? '/empresa/perfil/acerto#significado' : '/a-verificar';
+  try {
+    const r = await require('../semantica').reranquear(req.user.company_id);
+    if (r.desligado) flash(req, 'aviso', 'O filtro por significado está desligado (falta o secret VOYAGE_API_KEY).');
+    else {
+      const mud = [r.entraram && (r.entraram === 1 ? '1 entrou' : `${r.entraram} entraram`), r.sairam && (r.sairam === 1 ? '1 saiu' : `${r.sairam} saíram`)].filter(Boolean).join(' e ');
+      flash(req, 'ok', `Re-ranqueado com as marcações mais recentes: ${mud || 'nenhum edital entrou ou saiu'}. ${r.total} edital(is) aberto(s) apontado(s) pelo significado; a lista abaixo já está na nova ordem.`);
+    }
+  } catch (e) {
+    flash(req, 'erro', `Não deu para re-ranquear agora: ${e.message}`);
+  }
+  res.redirect(volta);
 });
 
 // ---------------------------------------------------------------------------------------------

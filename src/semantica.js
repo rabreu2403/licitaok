@@ -353,6 +353,68 @@ async function explicar(companyId, licitacaoId) {
   return out;
 }
 
+/**
+ * Ordem da aba "Fiquei na dúvida" (pedido do Roberto, 2026-12-21: "re-ranquear"): para cada edital, a semelhança com o
+ * que algum CNPJ da empresa acompanha e com o que marcou "sem relevância". Saldo = semelhança − contrária: quanto
+ * maior, mais o edital se parece com o que a empresa quer e menos com o que já recusou.
+ * Retorna Map licitacao_id (texto) -> { semelhanca, contraria, saldo, parecido, contra, cnpjId }; sem vetor = fora do Map.
+ */
+async function ranquear(companyId, licitacaoIds) {
+  const out = new Map();
+  if (!licitacaoIds.length) return out;
+  const { rows: vets } = await db.query('SELECT licitacao_id, vetor FROM licitacoes_vetor WHERE licitacao_id = ANY($1::bigint[]) AND modelo = $2',
+    [licitacaoIds.map(String), MODELO]);
+  if (!vets.length) return out;
+  const { rows: cnpjs } = await db.query('SELECT id, company_id FROM empresa_cnpjs WHERE company_id = $1', [companyId]);
+  const ancs = [];
+  for (const c of cnpjs) {
+    const anc = await ancorasEmCache(c);
+    if (anc.pos.length) ancs.push([c.id, anc]);
+  }
+  for (const r of vets) {
+    const v = deBytes(r.vetor);
+    let melhor = null;
+    for (const [cnpjId, anc] of ancs) {
+      const s = pontuarVetor(v, anc, `e${r.licitacao_id}`);
+      const x = { semelhanca: s.pos, contraria: s.neg, saldo: s.pos - Math.max(0, s.neg), // sem nenhum "sem relevância" a contrária é -1: não conta
+        parecido: s.melhor && s.melhor.rotulo, contra: s.contra && s.contra.rotulo, cnpjId };
+      if (!melhor || x.saldo > melhor.saldo) melhor = x;
+    }
+    if (melhor) out.set(String(r.licitacao_id), melhor);
+  }
+  return out;
+}
+
+// Editais abertos apontados pelo significado para a empresa (ids, sem repetir entre CNPJs).
+async function apontadosAbertos(companyId) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT s.licitacao_id FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id
+      WHERE s.company_id = $1 AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())`, [companyId]);
+  return new Set(rows.map((r) => String(r.licitacao_id)));
+}
+
+/**
+ * Botão "Re-ranquear agora" (pedido do Roberto, 2026-12-21): refaz na hora, para os CNPJs da empresa, o filtro por
+ * significado com as marcações mais recentes (sem esperar o fim da coleta). Gera antes os vetores que faltam para os
+ * editais acompanhados/marcados (até 20 s). Retorna { entraram, sairam, total } dos editais abertos apontados.
+ */
+async function reranquear(companyId, { fetch, log = () => {} } = {}) {
+  if (!configurado()) return { desligado: true };
+  if (rodando) await rodando.catch(() => {});
+  const antes = await apontadosAbertos(companyId);
+  rodando = (async () => {
+    await vetorizarEditais({ log, fetch, prazoMs: 20_000, limite: 300 });
+    const { rows: cnpjs } = await db.query('SELECT id, company_id, semantica_assinatura, semantica_ate FROM empresa_cnpjs WHERE company_id = $1 ORDER BY id', [companyId]);
+    for (const c of cnpjs) {
+      cacheAncoras.delete(c.id);
+      await pontuarCnpj(c, { fetch, log });
+    }
+  })();
+  try { await rodando; } finally { rodando = null; }
+  const depois = await apontadosAbertos(companyId);
+  return { entraram: [...depois].filter((x) => !antes.has(x)).length, sairam: [...antes].filter((x) => !depois.has(x)).length, total: depois.size };
+}
+
 /** Situação para o painel de acerto e o /diag. */
 async function situacao(companyId = null, cnpjIds = null) {
   const { rows: [t] } = await db.query(
@@ -368,6 +430,6 @@ async function situacao(companyId = null, cnpjIds = null) {
 }
 
 module.exports = {
-  configurado, vetorizar, vetorizarEditais, vetoresDeTextos, ancoras, pontuarVetor, calibrar, pontuarCnpj, rodar, explicar, situacao,
+  configurado, vetorizar, vetorizarEditais, vetoresDeTextos, ancoras, pontuarVetor, calibrar, pontuarCnpj, rodar, explicar, ranquear, reranquear, situacao,
   textoEdital, normalizar, paraBytes, deBytes, produto, aponta, MODELO, DIM, MARGEM, LIMIAR_PADRAO,
 };

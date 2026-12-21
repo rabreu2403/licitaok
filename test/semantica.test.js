@@ -74,8 +74,7 @@ test('semantica: tela Fiquei na dúvida mostra o parecido', async () => {
     abertas: true, STATUS: {}, contagem: { avaliar: 12, analise: 3, duvida: 1 },
     itens: [{ id: 5, objeto: 'Fábrica de software', palavras: [], catalogo: [], cnpjs: ['KRON'], parecido: 'o edital acompanhado "Software sob demanda"', semelhanca: 0.83 }],
   });
-  assert.match(html, /≈ parecido com o edital acompanhado/);
-  assert.match(html, /83%/);
+  assert.match(html, /≈ 83% parecido com o edital acompanhado/);
   // Aba do meio, entre "A avaliar" e "Acompanhando" (ex-"A verificar").
   assert.match(html, /A avaliar <b class="qtd">12<\/b>[\s\S]*Fiquei na dúvida <b class="qtd">1<\/b>[\s\S]*Acompanhando <b class="qtd">3<\/b>/);
   assert.doesNotMatch(html, /A verificar/);
@@ -130,6 +129,7 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
     const app = express();
     app.set('view engine', 'ejs');
     app.set('views', path.join(__dirname, '..', 'views'));
+    app.use(express.urlencoded({ extended: false }));
     app.use(session({ secret: 'teste', resave: false, saveUninitialized: true }));
     app.use((req, res, next) => {
       Object.assign(res.locals, fmt, { csrf: 't' });
@@ -148,13 +148,31 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
       let r = await fetch(`${url}/a-verificar`);
       let html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);
-      assert.match(html, /≈ parecido com o edital acompanhado/);
+      assert.match(html, /≈ \d+% parecido com o edital acompanhado/);
+      assert.match(html, /mais parecidos com o que vocês acompanham<\/strong>/);
+      // Re-ranquear: o edital de software vem antes do de impressoras (mais perto do que foi marcado sem relevância).
+      await db.query("INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo, verificar, especiais) VALUES ($1, $2, $3, 1, '{}', 'A ser verificado.', true, '{impressora}')", [fora, e.id, c.id]);
+      html = await (await fetch(`${url}/a-verificar`)).text();
+      assert.ok(html.indexOf('fábrica de software para desenvolvimento') < html.indexOf('Locação de impressoras e equipamentos'), 'ordem por semelhança');
+      assert.match(html, /mais perto de o edital sem relevância/);
+      html = await (await fetch(`${url}/a-verificar?ordem=recentes`)).text();
+      assert.ok(html.indexOf('Locação de impressoras e equipamentos') < html.indexOf('fábrica de software para desenvolvimento'), 'ordem por data');
       assert.match(html, /fábrica de software para desenvolvimento/);
       r = await fetch(`${url}/licitacoes/${novo}?aderencia=1`);
       html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);
       assert.match(html, /≈ significado/);
-      assert.match(html, /vai para A verificar/);
+      assert.match(html, /vai para Fiquei na dúvida/);
+      // Botão "Re-ranquear agora": a marcação nova vale na hora.
+      await db.query("INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto) VALUES ($1, $2, $3, $4, 'x')", [c.id, e.id, novo, u.id]);
+      const jar = r0 => (r0.headers.get('set-cookie') || '').split(';')[0];
+      r = await fetch(`${url}/a-verificar/reranquear`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '_csrf=t' });
+      assert.strictEqual(r.status, 302, erro && erro.stack);
+      assert.strictEqual(r.headers.get('location'), '/a-verificar');
+      html = await (await fetch(`${url}/a-verificar`, { headers: { cookie: jar(r) } })).text();
+      assert.match(html, /Re-ranqueado com as marcações mais recentes: 1 saiu/);
+      assert.match(html, /↻ Re-ranquear agora/);
+      assert.ok(!/fábrica de software para desenvolvimento/.test(html));
       r = await fetch(`${url}/empresa/perfil/acerto`);
       html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);
@@ -169,7 +187,7 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
   assert.strictEqual(chamadas.n, antes);
 
   // Marcado "sem relevância": sai do apontado e vira referência contrária.
-  await db.query("INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto) VALUES ($1, $2, $3, $4, 'x')", [c.id, e.id, novo, u.id]);
+  await db.query("INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto) VALUES ($1, $2, $3, $4, 'x') ON CONFLICT DO NOTHING", [c.id, e.id, novo, u.id]);
   await sem.rodar({ fetch: falso, prazoMs: 60_000 });
   const { rows: ap2 } = await db.query('SELECT licitacao_id FROM aderencias_semantica WHERE cnpj_id = $1', [e.id]);
   assert.ok(!ap2.map((x) => String(x.licitacao_id)).includes(String(novo)));
