@@ -173,6 +173,14 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
       assert.match(html, /Re-ranqueado com as marcações mais recentes: 1 saiu/);
       assert.match(html, /↻ Re-ranquear agora/);
       assert.ok(!/fábrica de software para desenvolvimento/.test(html));
+      // Edital já no Acompanhamento (mesmo descartado) sai de "Fiquei na dúvida".
+      assert.match(html, /Locação de impressoras e equipamentos/);
+      await db.query("INSERT INTO favoritos (company_id, licitacao_id, status, cnpj_id) VALUES ($1, $2, 'descartada', $3)", [c.id, fora, e.id]);
+      html = await (await fetch(`${url}/a-verificar`)).text();
+      assert.ok(!/Locação de impressoras e equipamentos/.test(html), 'acompanhado não fica em dúvida');
+      // Descartado não conta como referência positiva.
+      const anc = await sem.ancoras({ id: e.id, company_id: c.id }, { soCache: true });
+      assert.ok(!anc.pos.some((a) => a.ref === `e${fora}`));
       r = await fetch(`${url}/empresa/perfil/acerto`);
       html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);
