@@ -337,6 +337,26 @@ MIGRACOES['2026-12-20-dispensa-eletronica'] = async () => {
   return `${c.rowCount} perfil(is) e ${f.rowCount} filtro(s) salvo(s) com a Dispensa Eletrônica junto da Dispensa`;
 };
 
+// Avisos de diário casam pelo número do edital via índice (coluna numeros_ano, 20/12/2026): preenche os editais
+// que já estavam na base. Os novos já chegam preenchidos pela coleta (sync.upsertBatch).
+MIGRACOES['2026-12-20-numeros-ano'] = async () => {
+  const { numerosAno } = require('./diarios');
+  let total = 0;
+  let ultimo = 0;
+  for (;;) {
+    const { rows } = await db.query(
+      'SELECT id, numero FROM licitacoes WHERE id > $1 AND numero IS NOT NULL AND numeros_ano IS NULL ORDER BY id LIMIT 2000', [ultimo]);
+    if (!rows.length) break;
+    const dados = rows.map((r) => ({ id: String(r.id), n: numerosAno(r.numero) }));
+    await db.query(
+      `UPDATE licitacoes l SET numeros_ano = ARRAY(SELECT jsonb_array_elements_text(x.n))
+         FROM jsonb_to_recordset($1::jsonb) AS x(id bigint, n jsonb) WHERE l.id = x.id`, [JSON.stringify(dados)]);
+    total += rows.length;
+    ultimo = rows[rows.length - 1].id;
+  }
+  return `${total} edital(is) com o número N/ANO preenchido`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

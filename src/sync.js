@@ -13,6 +13,7 @@ const COLS = [
   'numero_controle_pncp', 'numero', 'processo', 'objeto', 'informacao_complementar', 'modalidade_id', 'modalidade',
   'modo_disputa', 'situacao', 'srp', 'orgao_cnpj', 'orgao_nome', 'esfera', 'unidade_nome', 'uf', 'municipio',
   'codigo_ibge', 'valor_estimado', 'data_publicacao', 'data_abertura', 'data_encerramento', 'link', 'link_origem', 'plataforma', 'raw',
+  'numeros_ano', // derivado do número (diarios.numerosAno), para casar avisos de diário pelo índice
 ];
 
 // O raw que vem da busca do portal do PNCP (caminho alternativo, src/sources/pncp.js) é somado ao que a API de
@@ -56,6 +57,7 @@ async function upsertBatch(items) {
     for (const it of items) {
       if (!it || !it.chave) continue;
       if (!it.plataforma) it.plataforma = plataformas.detectar(it);
+      it.numeros_ano = diarios.numerosAno(it.numero);
       const vals = COLS.map((c) => (c === 'raw' ? JSON.stringify(it.raw ?? null) : it[c] ?? null));
       const fontes = it.fontes && it.fontes.length ? it.fontes : [it.fonte || 'desconhecida'];
       const { rows } = await client.query(UPSERT_SQL, [it.chave, fontes, ...vals]);

@@ -94,6 +94,22 @@ function numeroAno(s) {
 }
 
 /**
+ * Todos os pares "N/ANO" escritos no número do edital, sem zeros à esquerda: "PE 0366/26/2026" -> ['366/26', '26/2026'].
+ * Vai para a coluna licitacoes.numeros_ano (índice GIN), que procurar() usa no lugar de uma expressão regular
+ * (que lia a tabela toda para cada aviso). Casa exatamente o que a regex (^|[^0-9])0*N\s*\/\s*ANO([^0-9]|$) casava.
+ */
+function numerosAno(numero) {
+  if (numero === null || numero === undefined || numero === '') return null;
+  const partes = String(numero).match(/[0-9]+|[^0-9]+/g) || [];
+  const out = new Set();
+  for (let i = 0; i + 2 < partes.length; i++) {
+    const [a, b, c] = [partes[i], partes[i + 1], partes[i + 2]];
+    if (/^[0-9]/.test(a) && /^\s*\/\s*$/.test(b) && /^[0-9]/.test(c)) out.add(`${a.replace(/^0+/, '') || '0'}/${c}`);
+  }
+  return [...out];
+}
+
+/**
  * Nota de 0 a 1 de que o aviso e a licitação candidata são o mesmo edital.
  * - mesmo número de processo (8+ dígitos): certeza;
  * - mesmo número/ano do edital + órgão ou objeto parecidos;
@@ -141,8 +157,8 @@ async function procurar(aviso, auxiliares) {
   const proc = digitos(aviso.processo);
   if (proc.length >= 8) conds.push(`regexp_replace(coalesce(l.processo, ''), '\\D', '', 'g') = ${add(proc)}`);
   const na = numeroAno(aviso.numero) || numeroAno(aviso.objeto);
-  // Pelo índice licitacoes_numeros_ano_idx (schema.sql). Antes era uma expressão regular, que lia a tabela toda.
-  if (na) conds.push(`licitaok_numeros_ano(l.numero) @> ARRAY[${add(`${na.n}/${na.ano}`)}]::text[]`);
+  // Pelo índice licitacoes_numeros_ano_gin (coluna numeros_ano, ver numerosAno). Antes era uma expressão regular, que lia a tabela toda.
+  if (na) conds.push(`l.numeros_ano @> ARRAY[${add(`${na.n}/${na.ano}`)}]::text[]`);
   const termos = [...palavras(aviso.objeto)].filter((w) => w.length >= 4).sort((a, b) => b.length - a.length).slice(0, 4);
   const q = termos.length >= 3 ? prefixQuery(termos, '&') : '';
   if (q) conds.push(`l.busca_simples @@ to_tsquery('simple', ${add(q)})`);
@@ -364,4 +380,4 @@ async function removerDuplicatas({ log = () => {} } = {}) {
   return { removidas, mantidas };
 }
 
-module.exports = { revisarCasamentos, remocao, iniciarRemocao, duplicatas, removerDuplicatas, TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };
+module.exports = { numerosAno, revisarCasamentos, remocao, iniciarRemocao, duplicatas, removerDuplicatas, TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };
