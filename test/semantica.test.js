@@ -74,8 +74,7 @@ test('semantica: tela Fiquei na dúvida mostra o parecido', async () => {
     abertas: true, STATUS: {}, contagem: { avaliar: 12, analise: 3, duvida: 1 },
     itens: [{ id: 5, objeto: 'Fábrica de software', palavras: [], catalogo: [], cnpjs: ['KRON'], parecido: 'o edital acompanhado "Software sob demanda"', semelhanca: 0.83 }],
   });
-  assert.match(html, /≈ parecido com o edital acompanhado/);
-  assert.match(html, /83%/);
+  assert.match(html, /≈ 83% parecido com o edital acompanhado/);
   // Aba do meio, entre "A avaliar" e "Acompanhando" (ex-"A verificar").
   assert.match(html, /A avaliar <b class="qtd">12<\/b>[\s\S]*Fiquei na dúvida <b class="qtd">1<\/b>[\s\S]*Acompanhando <b class="qtd">3<\/b>/);
   assert.doesNotMatch(html, /A verificar/);
@@ -148,13 +147,21 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
       let r = await fetch(`${url}/a-verificar`);
       let html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);
-      assert.match(html, /≈ parecido com o edital acompanhado/);
+      assert.match(html, /≈ \d+% parecido com o edital acompanhado/);
+      assert.match(html, /mais parecidos com o que vocês acompanham<\/strong>/);
+      // Re-ranquear: o edital de software vem antes do de impressoras (mais perto do que foi marcado sem relevância).
+      await db.query("INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo, verificar, especiais) VALUES ($1, $2, $3, 1, '{}', 'A ser verificado.', true, '{impressora}')", [fora, e.id, c.id]);
+      html = await (await fetch(`${url}/a-verificar`)).text();
+      assert.ok(html.indexOf('fábrica de software para desenvolvimento') < html.indexOf('Locação de impressoras e equipamentos'), 'ordem por semelhança');
+      assert.match(html, /mais perto de o edital sem relevância/);
+      html = await (await fetch(`${url}/a-verificar?ordem=recentes`)).text();
+      assert.ok(html.indexOf('Locação de impressoras e equipamentos') < html.indexOf('fábrica de software para desenvolvimento'), 'ordem por data');
       assert.match(html, /fábrica de software para desenvolvimento/);
       r = await fetch(`${url}/licitacoes/${novo}?aderencia=1`);
       html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);
       assert.match(html, /≈ significado/);
-      assert.match(html, /vai para A verificar/);
+      assert.match(html, /vai para Fiquei na dúvida/);
       r = await fetch(`${url}/empresa/perfil/acerto`);
       html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);

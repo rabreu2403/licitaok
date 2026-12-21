@@ -606,12 +606,19 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
       if (ja) { ja.parecido = r.parecido; ja.semelhanca = r.semelhanca; continue; }
       itens.push({ ...r, palavras: [], catalogo: [] });
     }
-    itens.sort((a, b) => (new Date(b.data_publicacao || 0) - new Date(a.data_publicacao || 0)) || (Number(b.id) - Number(a.id)));
+    // Ordem: por padrão, os mais parecidos com o que a empresa acompanha (e menos com o que marcou "sem relevância")
+    // primeiro; ?ordem=recentes volta à ordem de publicação. Edital ainda sem vetor fica no fim, pelos mais recentes.
+    const ordem = req.query.ordem === 'recentes' ? 'recentes' : 'relevancia';
+    const rank = await require('../semantica').ranquear(req.user.company_id, itens.map((it) => it.id)).catch(() => new Map());
+    for (const it of itens) it.rank = rank.get(String(it.id)) || null;
+    const porData = (a, b) => (new Date(b.data_publicacao || 0) - new Date(a.data_publicacao || 0)) || (Number(b.id) - Number(a.id));
+    itens.sort(ordem === 'recentes' ? porData
+      : (a, b) => (!!b.rank - !!a.rank) || (a.rank && b.rank ? b.rank.saldo - a.rank.saldo : 0) || porData(a, b));
     // As abas mostram os mesmos números da tela padrão de Licitações.
     const perfilOk = await temPerfil(req.user.company_id);
     const { where, values, ci, ACOMP_MEU } = consultaAbas(paramsPadrao(perfilOk), req.user);
     const contagem = await contarAbas(where, values, ci, ACOMP_MEU, req.user.company_id);
-    res.render('verificar', { itens, abertas, STATUS, contagem });
+    res.render('verificar', { itens, abertas, STATUS, contagem, ordem });
   } catch (e) { next(e); }
 });
 

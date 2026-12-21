@@ -353,6 +353,38 @@ async function explicar(companyId, licitacaoId) {
   return out;
 }
 
+/**
+ * Ordem da aba "Fiquei na dúvida" (pedido do Roberto, 2026-12-21: "re-ranquear"): para cada edital, a semelhança com o
+ * que algum CNPJ da empresa acompanha e com o que marcou "sem relevância". Saldo = semelhança − contrária: quanto
+ * maior, mais o edital se parece com o que a empresa quer e menos com o que já recusou.
+ * Retorna Map licitacao_id (texto) -> { semelhanca, contraria, saldo, parecido, contra, cnpjId }; sem vetor = fora do Map.
+ */
+async function ranquear(companyId, licitacaoIds) {
+  const out = new Map();
+  if (!licitacaoIds.length) return out;
+  const { rows: vets } = await db.query('SELECT licitacao_id, vetor FROM licitacoes_vetor WHERE licitacao_id = ANY($1::bigint[]) AND modelo = $2',
+    [licitacaoIds.map(String), MODELO]);
+  if (!vets.length) return out;
+  const { rows: cnpjs } = await db.query('SELECT id, company_id FROM empresa_cnpjs WHERE company_id = $1', [companyId]);
+  const ancs = [];
+  for (const c of cnpjs) {
+    const anc = await ancorasEmCache(c);
+    if (anc.pos.length) ancs.push([c.id, anc]);
+  }
+  for (const r of vets) {
+    const v = deBytes(r.vetor);
+    let melhor = null;
+    for (const [cnpjId, anc] of ancs) {
+      const s = pontuarVetor(v, anc, `e${r.licitacao_id}`);
+      const x = { semelhanca: s.pos, contraria: s.neg, saldo: s.pos - Math.max(0, s.neg), // sem nenhum "sem relevância" a contrária é -1: não conta
+        parecido: s.melhor && s.melhor.rotulo, contra: s.contra && s.contra.rotulo, cnpjId };
+      if (!melhor || x.saldo > melhor.saldo) melhor = x;
+    }
+    if (melhor) out.set(String(r.licitacao_id), melhor);
+  }
+  return out;
+}
+
 /** Situação para o painel de acerto e o /diag. */
 async function situacao(companyId = null, cnpjIds = null) {
   const { rows: [t] } = await db.query(
@@ -368,6 +400,6 @@ async function situacao(companyId = null, cnpjIds = null) {
 }
 
 module.exports = {
-  configurado, vetorizar, vetorizarEditais, vetoresDeTextos, ancoras, pontuarVetor, calibrar, pontuarCnpj, rodar, explicar, situacao,
+  configurado, vetorizar, vetorizarEditais, vetoresDeTextos, ancoras, pontuarVetor, calibrar, pontuarCnpj, rodar, explicar, ranquear, situacao,
   textoEdital, normalizar, paraBytes, deBytes, produto, aponta, MODELO, DIM, MARGEM, LIMIAR_PADRAO,
 };

@@ -11,7 +11,9 @@
   </nav>
 </div>
 <p class="muted">Editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, ou com um item que o <a href="/empresa/catalogo">Catálogo Inteligente</a> sugeriu e ainda não foi revisado, mas sem nenhum produto/serviço confirmado. Também entram os editais que o <strong>filtro por significado</strong> (≈) acha parecidos com o que a empresa acompanha, mesmo escritos com outras palavras; a nota do Perfil não muda. Assim uma boa oportunidade não some só porque o perfil ainda não a conhece. Abra o edital e decida: acompanhar, reportar "Não tem relevância", ou confirmar o item no Catálogo.</p>
-<p><a href="/a-verificar<%= abertas ? '?todas=1' : '' %>" class="muted"><%= abertas ? 'Incluir encerradas' : 'Só abertas' %></a></p>
+<% const ord = locals.ordem || 'relevancia'; const qs = (o, t) => { const p = []; if (t) p.push('todas=1'); if (o === 'recentes') p.push('ordem=recentes'); return p.length ? '?' + p.join('&') : ''; }; %>
+<p class="muted">Ordem: <% if (ord === 'relevancia') { %><strong>mais parecidos com o que vocês acompanham</strong> · <a href="/a-verificar<%= qs('recentes', !abertas) %>">mais recentes</a><% } else { %><a href="/a-verificar<%= qs('relevancia', !abertas) %>">mais parecidos com o que vocês acompanham</a> · <strong>mais recentes</strong><% } %>
+  · <a href="/a-verificar<%= qs(ord, abertas) %>"><%= abertas ? 'Incluir encerradas' : 'Só abertas' %></a></p>
 <% if (!itens.length) { %><section class="card"><p class="muted">Nenhum edital em dúvida<%= abertas ? ' entre as licitações abertas' : '' %>.</p></section><% } %>
 <% for (const it of itens) { %>
 <% const pz = prazo(it.data_encerramento); %>
@@ -20,7 +22,9 @@
     <span class="tag verificar">Fiquei na dúvida</span>
     <% for (const p of it.palavras) { %><span class="tag especial-palavra">★ <%= p %></span><% } %>
     <% for (const p of (it.catalogo || [])) { %><span class="tag catalogo-ia" title="Item sugerido pelo Catálogo Inteligente, ainda não confirmado">◆ <%= p %></span><% } %>
-    <% if (it.parecido) { %><span class="tag semantica" title="Filtro por significado: o texto deste edital é parecido com <%= it.parecido %> (semelhança <%= Math.round(it.semelhanca * 100) %>%)">≈ parecido com <%= it.parecido %></span><% } %>
+    <% const rk = it.rank || (it.parecido ? { semelhanca: it.semelhanca, parecido: it.parecido } : null); %>
+    <% if (rk && rk.parecido) { %><span class="tag semantica" title="Filtro por significado: semelhança do texto deste edital com <%= rk.parecido %>">≈ <%= Math.round(rk.semelhanca * 100) %>% parecido com <%= rk.parecido %></span><% } %>
+    <% if (rk && rk.contra && rk.contraria >= rk.semelhanca) { %><span class="tag danger" title="O texto está mais perto de um edital já marcado sem relevância (<%= Math.round(rk.contraria * 100) %>%)">mais perto de <%= rk.contra %></span><% } %>
     <span class="tag"><%= it.modalidade || 'Modalidade não informada' %></span>
     <% if (it.uf) { %><span class="tag claro"><%= it.municipio ? it.municipio + '/' : '' %><%= it.uf %></span><% } %>
     <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
