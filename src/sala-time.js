@@ -42,7 +42,7 @@ const ID = { type: 'integer', description: 'Número do edital no LicitaOK (o id 
 const FERRAMENTAS = [
   {
     name: 'buscar_editais',
-    description: 'Procura editais na base do LicitaOK ou só entre os acompanhados pela empresa. Use para achar o id de um edital pelo apelido, órgão, objeto ou número, ou para listar acompanhados por situação/prazo.',
+    description: 'Procura editais na base do LicitaOK ou só entre os acompanhados pela empresa. Use para achar o id de um edital pelo apelido, sigla do órgão, órgão, objeto ou número, ou para listar acompanhados por situação/prazo.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -117,19 +117,20 @@ async function buscarEditais(companyId, user, inp) {
   if (texto) {
     const a = add(texto); const like = add(`%${texto.replace(/[%_\\]/g, '')}%`);
     const num = /^\d+$/.test(texto) ? ` OR l.id = ${add(Number(texto))}` : '';
-    w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR f.apelido ILIKE ${like} OR l.numero ILIKE ${like} OR l.numero_controle_pncp = ${a}${num})`);
+    w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR f.apelido ILIKE ${like} OR o.sigla ILIKE ${add(texto.replace(/[%_\\]/g, ''))} OR l.numero ILIKE ${like} OR l.numero_controle_pncp = ${a}${num})`);
   }
   const { rows } = await db.query(
-    `SELECT l.id, l.objeto, l.orgao_nome, l.uf, l.modalidade, l.valor_estimado, l.data_encerramento, f.status AS situacao, f.apelido,
+    `SELECT l.id, l.objeto, l.orgao_nome, l.uf, l.modalidade, l.valor_estimado, l.data_abertura, l.data_encerramento, f.status AS situacao, f.apelido, o.sigla,
             (SELECT max(a.nota) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $1) AS nota
        FROM licitacoes l LEFT JOIN favoritos f ON f.company_id = $1 AND f.licitacao_id = l.id
+       LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
       WHERE ${w.join(' AND ')}
       ORDER BY (f.licitacao_id IS NOT NULL) DESC, (l.data_encerramento >= now()) DESC NULLS LAST, l.data_encerramento ASC NULLS LAST, l.data_publicacao DESC NULLS LAST
       LIMIT 15`, v);
   if (!rows.length) return 'Nenhum edital encontrado com esses filtros.';
   return JSON.stringify(rows.map((r) => ({
-    id: r.id, apelido: r.apelido || undefined, objeto: corta(r.objeto, 220), orgao: r.orgao_nome, uf: r.uf || undefined, modalidade: r.modalidade || undefined,
-    valor: r.valor_estimado ? Number(r.valor_estimado) : undefined, prazo_propostas: dataBr(r.data_encerramento) || undefined,
+    id: r.id, apelido: r.apelido || undefined, objeto: corta(r.objeto, 220), orgao: r.orgao_nome, sigla_orgao: r.sigla || undefined, uf: r.uf || undefined, modalidade: r.modalidade || undefined,
+    valor: r.valor_estimado ? Number(r.valor_estimado) : undefined, abertura: dataBr(r.data_abertura) || undefined, prazo_propostas: dataBr(r.data_encerramento) || undefined,
     nota_aderencia: r.nota || undefined, acompanhamento: r.situacao ? SITUACOES[r.situacao] : 'não acompanhado',
   })));
 }
