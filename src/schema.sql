@@ -1358,3 +1358,9 @@ DROP INDEX IF EXISTS licitacoes_numeros_ano_idx;
 DROP FUNCTION IF EXISTS licitaok_numeros_ano(text);
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS numeros_ano TEXT[];
 CREATE INDEX IF NOT EXISTS licitacoes_numeros_ano_gin ON licitacoes USING GIN (numeros_ano);
+
+-- Edital republicado (src/situacao-edital.js): o órgão publicou outro com o mesmo processo e objeto (21/12/2026).
+-- Sem chave estrangeira de propósito: a limpeza da base (Base de Dados) apaga editais antigos sem tocar nesta coluna.
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS republicada_por BIGINT;
+-- Última conferência da situação do edital no PNCP (src/situacao-edital.js, conferirRelevantes).
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS situacao_conferida_em TIMESTAMPTZ;

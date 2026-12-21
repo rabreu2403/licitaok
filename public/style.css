@@ -887,3 +887,7 @@ span.ag-chave { cursor: default; }
 .secao-recolhivel > summary::after { content: '▸'; color: var(--muted); font-size: 1.1rem; }
 .secao-recolhivel[open] > summary::after { content: '▾'; }
 .secao-recolhivel[open] > summary { margin-bottom: .8rem; }
+
+/* Edital revogado, anulado, cancelado ou republicado (src/situacao-edital.js) */
+.aviso-situacao { border-left: 4px solid var(--danger); color: var(--danger); padding: 10px 14px; margin: 8px 0; }
+.aviso-situacao a { font-weight: 600; }

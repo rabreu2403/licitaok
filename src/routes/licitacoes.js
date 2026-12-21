@@ -52,7 +52,7 @@ function whereCompleto(p, companyId, values = [], { acompanhados = false } = {})
   v.push(companyId);
   const ci = v.length;
   const conds = ['NOT l.oculta'];
-  if (abertasAuto) conds.push('(l.data_encerramento IS NULL OR l.data_encerramento >= now())');
+  if (abertasAuto) conds.push(require('../situacao-edital').abertaSql('l'));
   let usaCi = false;
   // Sem modalidade escolhida na tela, só aparecem as modalidades marcadas no perfil do licitante,
   // em qualquer busca (não só nos "compatíveis"): Dispensa desmarcada no perfil = nenhuma Dispensa na lista.
@@ -134,7 +134,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     if (!Object.keys(req.query).length) novas.guardar(req.user.company_id, perfilOk ? cont.avaliar : 0);
     const { rows } = await db.query(
       `SELECT * FROM (
-         SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
+         SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.situacao, l.republicada_por, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
                 coalesce(l.plataforma, '') AS plataforma, l.link_origem, l.informacao_complementar,
                 f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMP_MEU} AS acompanhado, ${JA_DECIDIDO_SQL} AS decidido, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
@@ -180,6 +180,8 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     if (!l.plataforma) l.plataforma = plataformas.detectar(l); // licitações gravadas antes da coluna existir
     l.modalidade = rotuloModalidade(l); // "Dispensa Eletrônica" no lugar de "Dispensa" (src/sources/modalidades.js)
     l.diarios = await require('../diarios').daLicitacao(id); // avisos do mesmo edital nos Diários Oficiais
+    // Editais mais antigos que este substitui (republicação: mesmo órgão, processo e objeto; src/situacao-edital.js).
+    const { rows: substituidos } = await db.query('SELECT id, numero FROM licitacoes WHERE republicada_por = $1 ORDER BY data_publicacao', [id]);
     let { rows: [fav] } = await db.query(
       `SELECT f.*, u.name AS autor, e.cnpj AS cnpj_numero, e.razao_social AS cnpj_razao
          FROM favoritos f LEFT JOIN users u ON u.id = f.created_by LEFT JOIN empresa_cnpjs e ON e.id = f.cnpj_id
@@ -236,7 +238,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const arqSit = fav ? await AL.situacao(id) : null;
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
-    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia, favOculto, somenteLeitura: acessoFav === 'ver' });
+    res.render('licitacao', { APELIDO_MAX, substituidos, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia, favOculto, somenteLeitura: acessoFav === 'ver' });
   } catch (e) { next(e); }
 });
 
@@ -420,7 +422,7 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     values.push(req.user.id);
     const soMeus = usuarioCnpjs.filtroSql(req.user, 'f', values.length); // só editais dos CNPJs habilitados do usuário
     const { rows } = await db.query(
-      `SELECT f.status, f.notas, f.apelido, f.cnpj_id, l.unidade_nome, (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
+      `SELECT f.status, f.notas, f.apelido, f.cnpj_id, l.unidade_nome, (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio, l.situacao, l.republicada_por,
               l.valor_estimado, l.data_encerramento, ${rotuloModalidadeSql('l')} AS modalidade,
               (SELECT count(*) FILTER (WHERE e.status = 'concluida') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS feitas,
               (SELECT nullif(count(*) FILTER (WHERE e.status <> 'nao_aplica'), 0) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS total_etapas,
@@ -560,7 +562,7 @@ const DUVIDA_ESPECIAL_SQL = `a.company_id = $1 AND a.verificar AND NOT l.oculta 
 const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = s.company_id AND b.nota >= 3)
           AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id AND i.cnpj_id = s.cnpj_id)`;
-const ABERTA_SQL = 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())';
+const ABERTA_SQL = `AND ${require('../situacao-edital').abertaSql('l')}`;
 
 // Número da aba "Fiquei na dúvida" (só abertas, como a aba mostra por padrão).
 async function contarDuvida(companyId) {

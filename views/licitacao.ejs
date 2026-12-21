@@ -1,15 +1,19 @@
 <%- include('partials/header', { titulo: 'Licitação' }) %>
-<% const pz = prazo(l.data_encerramento); %>
+<% const pz = prazo(l.data_encerramento); const sit = seloSituacao(l); %>
 <p><a href="/licitacoes" class="muted">« Licitações</a><% if (l.numero) { %> <span class="muted">/ <%= l.numero %></span><% } %></p>
 <div class="det-grade">
 <div>
   <% if (fav) { %><%- include('partials/apelido', { lid: l.id, apelido: fav.apelido, sugestao: apelidoSugerido }) %><% } %>
   <div class="item-topo">
     <span class="tag"><%= l.modalidade || 'Modalidade não informada' %></span>
-    <% if (l.situacao) { %><span class="tag claro"><%= l.situacao %></span><% } %>
-    <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
+    <% if (l.situacao) { %><span class="tag <%= sit && sit.id === undefined ? sit.cls : 'claro' %>" title="Situação do edital na fonte"><%= l.situacao %></span><% } %>
+    <% if (sit && sit.id) { %><span class="tag danger" title="<%= sit.titulo %>">Republicado</span><% } %>
+    <% if (pz && !(sit && sit.cls === 'danger')) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
     <% for (const f of l.fontes) { %><span class="tag claro">Fonte: <%= nomesFontes[f] || f %></span><% } %>
   </div>
+  <% if (sit && sit.id) { %><p class="aviso-situacao card">O órgão publicou outro edital com o mesmo processo e o mesmo objeto, depois deste. <a href="/licitacoes/<%= sit.id %>">Abrir o edital novo »</a></p>
+  <% } else if (sit && sit.cls === 'danger') { %><p class="aviso-situacao card">Este edital está <strong><%= l.situacao.toLowerCase() %></strong> na fonte: não há mais disputa por ele.</p><% } %>
+  <% if (substituidos && substituidos.length) { %><p class="muted">Republicação de <% substituidos.forEach((s, i) => { %><%= i ? ', ' : '' %><a href="/licitacoes/<%= s.id %>"><%= s.numero || 'edital ' + s.id %></a><% }) %> (mesmo processo e objeto).</p><% } %>
   <h1 class="objeto"><%= l.objeto || 'Sem descrição' %></h1>
   <p class="muted"><%= l.orgao_nome || '' %><%= l.unidade_nome && l.unidade_nome !== l.orgao_nome ? ' · ' + l.unidade_nome : '' %></p>
   <section class="card numeros">

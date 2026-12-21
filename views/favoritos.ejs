@@ -19,12 +19,13 @@
 </div>
 <% if (!itens.length) { %><div class="card vazio">Nenhuma licitação aqui ainda. Abra uma licitação e clique em "Acompanhar".</div><% } %>
 <% for (const it of itens) { %>
-  <% const pz = prazo(it.data_encerramento); %>
+  <% const pz = prazo(it.data_encerramento); const sit = seloSituacao(it); %>
   <article class="item acomp">
     <%- include('partials/apelido', { lid: it.id, apelido: it.apelido, sugestao: it.apelidoSugerido, podeEditar: it.podeEditar }) %>
     <div class="item-topo">
       <% if (it.naoIniciada) { %><span class="tag danger" title="Etapa 1 · Análise Inicial ainda não começou">Análise não iniciada</span><% } else { %><span class="tag fav"><%= STATUS[it.status] %></span><% } %>
-      <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
+      <% if (sit) { %><% if (sit.id) { %><a class="tag <%= sit.cls %>" href="/licitacoes/<%= sit.id %>" title="<%= sit.titulo %>: abrir o edital novo"><%= sit.txt %> · ver o novo</a><% } else { %><span class="tag <%= sit.cls %>" title="<%= sit.titulo %>"><%= sit.txt %></span><% } %><% } %>
+      <% if (pz && !(sit && sit.cls === 'danger')) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
       <span class="tag claro"><%= it.modalidade || '' %></span>
       <% if (!it.podeEditar) { %><span class="tag claro" title="Você só tem acesso de leitura aos acompanhamentos deste CNPJ">só leitura</span><% } %><% if (it.cnpj_numero) { %><span class="tag" title="CNPJ do acompanhamento">CNPJ <%= it.cnpj_razao || formatarCnpj(it.cnpj_numero) %></span><% } else { %><span class="tag verificar">Sem CNPJ vinculado</span><% } %>
     </div>
