@@ -385,6 +385,36 @@ async function ranquear(companyId, licitacaoIds) {
   return out;
 }
 
+// Editais abertos apontados pelo significado para a empresa (ids, sem repetir entre CNPJs).
+async function apontadosAbertos(companyId) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT s.licitacao_id FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id
+      WHERE s.company_id = $1 AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())`, [companyId]);
+  return new Set(rows.map((r) => String(r.licitacao_id)));
+}
+
+/**
+ * Botão "Re-ranquear agora" (pedido do Roberto, 2026-12-21): refaz na hora, para os CNPJs da empresa, o filtro por
+ * significado com as marcações mais recentes (sem esperar o fim da coleta). Gera antes os vetores que faltam para os
+ * editais acompanhados/marcados (até 20 s). Retorna { entraram, sairam, total } dos editais abertos apontados.
+ */
+async function reranquear(companyId, { fetch, log = () => {} } = {}) {
+  if (!configurado()) return { desligado: true };
+  if (rodando) await rodando.catch(() => {});
+  const antes = await apontadosAbertos(companyId);
+  rodando = (async () => {
+    await vetorizarEditais({ log, fetch, prazoMs: 20_000, limite: 300 });
+    const { rows: cnpjs } = await db.query('SELECT id, company_id, semantica_assinatura, semantica_ate FROM empresa_cnpjs WHERE company_id = $1 ORDER BY id', [companyId]);
+    for (const c of cnpjs) {
+      cacheAncoras.delete(c.id);
+      await pontuarCnpj(c, { fetch, log });
+    }
+  })();
+  try { await rodando; } finally { rodando = null; }
+  const depois = await apontadosAbertos(companyId);
+  return { entraram: [...depois].filter((x) => !antes.has(x)).length, sairam: [...antes].filter((x) => !depois.has(x)).length, total: depois.size };
+}
+
 /** Situação para o painel de acerto e o /diag. */
 async function situacao(companyId = null, cnpjIds = null) {
   const { rows: [t] } = await db.query(
@@ -400,6 +430,6 @@ async function situacao(companyId = null, cnpjIds = null) {
 }
 
 module.exports = {
-  configurado, vetorizar, vetorizarEditais, vetoresDeTextos, ancoras, pontuarVetor, calibrar, pontuarCnpj, rodar, explicar, ranquear, situacao,
+  configurado, vetorizar, vetorizarEditais, vetoresDeTextos, ancoras, pontuarVetor, calibrar, pontuarCnpj, rodar, explicar, ranquear, reranquear, situacao,
   textoEdital, normalizar, paraBytes, deBytes, produto, aponta, MODELO, DIM, MARGEM, LIMIAR_PADRAO,
 };

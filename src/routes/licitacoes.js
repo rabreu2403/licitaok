@@ -622,6 +622,23 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Botão "Re-ranquear agora" (topo de "Fiquei na dúvida" e Perfil > Acerto da seleção): refaz o filtro por significado
+// da empresa com as marcações mais recentes, sem esperar o fim da próxima coleta.
+router.post('/a-verificar/reranquear', requireLogin, async (req, res) => {
+  const volta = req.body && req.body.volta === 'acerto' ? '/empresa/perfil/acerto#significado' : '/a-verificar';
+  try {
+    const r = await require('../semantica').reranquear(req.user.company_id);
+    if (r.desligado) flash(req, 'aviso', 'O filtro por significado está desligado (falta o secret VOYAGE_API_KEY).');
+    else {
+      const mud = [r.entraram && (r.entraram === 1 ? '1 entrou' : `${r.entraram} entraram`), r.sairam && (r.sairam === 1 ? '1 saiu' : `${r.sairam} saíram`)].filter(Boolean).join(' e ');
+      flash(req, 'ok', `Re-ranqueado com as marcações mais recentes: ${mud || 'nenhum edital entrou ou saiu'}. ${r.total} edital(is) aberto(s) apontado(s) pelo significado; a lista abaixo já está na nova ordem.`);
+    }
+  } catch (e) {
+    flash(req, 'erro', `Não deu para re-ranquear agora: ${e.message}`);
+  }
+  res.redirect(volta);
+});
+
 // ---------------------------------------------------------------------------------------------
 // "Não tem relevância": mostra por que o edital foi selecionado e aprende com a confirmação.
 // ---------------------------------------------------------------------------------------------

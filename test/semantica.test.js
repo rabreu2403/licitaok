@@ -129,6 +129,7 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
     const app = express();
     app.set('view engine', 'ejs');
     app.set('views', path.join(__dirname, '..', 'views'));
+    app.use(express.urlencoded({ extended: false }));
     app.use(session({ secret: 'teste', resave: false, saveUninitialized: true }));
     app.use((req, res, next) => {
       Object.assign(res.locals, fmt, { csrf: 't' });
@@ -162,6 +163,16 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
       assert.strictEqual(r.status, 200, erro && erro.stack);
       assert.match(html, /≈ significado/);
       assert.match(html, /vai para Fiquei na dúvida/);
+      // Botão "Re-ranquear agora": a marcação nova vale na hora.
+      await db.query("INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto) VALUES ($1, $2, $3, $4, 'x')", [c.id, e.id, novo, u.id]);
+      const jar = r0 => (r0.headers.get('set-cookie') || '').split(';')[0];
+      r = await fetch(`${url}/a-verificar/reranquear`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '_csrf=t' });
+      assert.strictEqual(r.status, 302, erro && erro.stack);
+      assert.strictEqual(r.headers.get('location'), '/a-verificar');
+      html = await (await fetch(`${url}/a-verificar`, { headers: { cookie: jar(r) } })).text();
+      assert.match(html, /Re-ranqueado com as marcações mais recentes: 1 saiu/);
+      assert.match(html, /↻ Re-ranquear agora/);
+      assert.ok(!/fábrica de software para desenvolvimento/.test(html));
       r = await fetch(`${url}/empresa/perfil/acerto`);
       html = await r.text();
       assert.strictEqual(r.status, 200, erro && erro.stack);
@@ -176,7 +187,7 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
   assert.strictEqual(chamadas.n, antes);
 
   // Marcado "sem relevância": sai do apontado e vira referência contrária.
-  await db.query("INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto) VALUES ($1, $2, $3, $4, 'x')", [c.id, e.id, novo, u.id]);
+  await db.query("INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto) VALUES ($1, $2, $3, $4, 'x') ON CONFLICT DO NOTHING", [c.id, e.id, novo, u.id]);
   await sem.rodar({ fetch: falso, prazoMs: 60_000 });
   const { rows: ap2 } = await db.query('SELECT licitacao_id FROM aderencias_semantica WHERE cnpj_id = $1', [e.id]);
   assert.ok(!ap2.map((x) => String(x.licitacao_id)).includes(String(novo)));
