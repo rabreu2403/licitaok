@@ -1349,12 +1349,12 @@ ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS semantica_em TIMESTAMPTZ;
 -- inteira para cada aviso (~0,4 s; até 3000 avisos por coleta). Com estes dois índices, as três formas de achar
 -- o edital (processo, número/ano e palavras do objeto) usam índice.
 CREATE INDEX IF NOT EXISTS licitacoes_processo_digitos_idx ON licitacoes ((regexp_replace(coalesce(processo, ''), '\D', '', 'g')));
--- Números "N/ANO" escritos no campo número (sem zeros à esquerda), todos os pares: "PE 0366/26/2026" -> {366/26, 26/2026}.
-CREATE OR REPLACE FUNCTION licitaok_numeros_ano(t text) RETURNS text[] LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $f$
-  SELECT coalesce(array_agg(DISTINCT coalesce(nullif(ltrim(a, '0'), ''), '0') || '/' || c), '{}')
-    FROM (SELECT p[1] AS a, lead(p[1], 1) OVER w AS b, lead(p[1], 2) OVER w AS c
-            FROM regexp_matches(coalesce(t, ''), '[0-9]+|[^0-9]+', 'g') WITH ORDINALITY AS r(p, i)
-          WINDOW w AS (ORDER BY i)) s
-   WHERE a ~ '^[0-9]' AND b ~ '^\s*/\s*$' AND c ~ '^[0-9]'
-$f$;
-CREATE INDEX IF NOT EXISTS licitacoes_numeros_ano_idx ON licitacoes USING GIN (licitaok_numeros_ano(numero));
+-- Números "N/ANO" do campo número (sem zeros à esquerda), todos os pares: "PE 0366/26/2026" -> {366/26, 26/2026}.
+-- Coluna comum, preenchida pelo app (numerosAno em src/diarios.js, na coleta e numa migração de dados). Não usar
+-- função própria em índice: o Publish do Replit copia índices do banco de desenvolvimento para a produção, mas
+-- não as funções, e a publicação falhou com "function licitaok_numeros_ano(text) does not exist" (20/12/2026).
+-- As duas linhas DROP tiram do banco de desenvolvimento o índice e a função criados pela versão anterior.
+DROP INDEX IF EXISTS licitacoes_numeros_ano_idx;
+DROP FUNCTION IF EXISTS licitaok_numeros_ano(text);
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS numeros_ano TEXT[];
+CREATE INDEX IF NOT EXISTS licitacoes_numeros_ano_gin ON licitacoes USING GIN (numeros_ano);

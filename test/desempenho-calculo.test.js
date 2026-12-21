@@ -58,14 +58,33 @@ test('banco: tela padrão traz os mesmos editais com o filtro pelo índice', { s
   assert.deepStrictEqual(rows.map((r) => [String(r.id), r.acompanhado]), [[String(l4), false], [String(lAcomp), true]]);
 });
 
-test('banco: licitaok_numeros_ano acha o número N/ANO como a expressão regular antiga', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
-  const db = require('../src/db');
-  await db.migrate();
-  const casos = ['PE 055/2026', 'PE0366/26/2026', '08182/202/2026', '12626 | Processo 409/2026', '0/2026', '155/2026', '55/20261', '55 / 2026'];
+test('numerosAno acha o número N/ANO como a expressão regular antiga', () => {
+  const { numerosAno } = require('../src/diarios');
+  const casos = ['PE 055/2026', 'PE0366/26/2026', '08182/202/2026', '12626 | Processo 409/2026', '0/2026', '155/2026', '55/20261', '55 / 2026', 'sem número'];
   for (const [n, ano] of [['55', '2026'], ['26', '2026'], ['202', '2026'], ['409', '2026'], ['0', '2026']]) {
-    const { rows } = await db.query(
-      'SELECT x, x ~ $2 AS antigo, licitaok_numeros_ano(x) @> ARRAY[$3]::text[] AS novo FROM unnest($1::text[]) x',
-      [casos, `(^|[^0-9])0*${n}\\s*/\\s*${ano}([^0-9]|$)`, `${n}/${ano}`]);
-    for (const r of rows) assert.strictEqual(r.novo, r.antigo, `${n}/${ano} em "${r.x}"`);
+    const re = new RegExp(`(^|[^0-9])0*${n}\\s*/\\s*${ano}([^0-9]|$)`);
+    for (const x of casos) assert.strictEqual(numerosAno(x).includes(`${n}/${ano}`), re.test(x), `${n}/${ano} em "${x}"`);
   }
+  assert.deepStrictEqual(numerosAno('PE0366/26/2026'), ['366/26', '26/2026']);
+  assert.strictEqual(numerosAno(null), null);
+});
+
+test('banco: schema sem função própria em índice (Publish do Replit); coleta preenche numeros_ano', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  // Banco de desenvolvimento que rodou a versão anterior: tem a função e o índice que quebravam o Publish.
+  await db.migrate();
+  await db.query(`CREATE OR REPLACE FUNCTION licitaok_numeros_ano(t text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $f$ SELECT '{}'::text[] $f$`);
+  await db.query('CREATE INDEX IF NOT EXISTS licitacoes_numeros_ano_idx ON licitacoes USING GIN (licitaok_numeros_ano(numero))');
+  await db.migrate(); // npm run migrate no Shell do Replit, antes do Publish
+  const { rows: idx } = await db.query("SELECT indexname FROM pg_indexes WHERE tablename = 'licitacoes' AND indexdef ~ 'licitaok_'");
+  assert.deepStrictEqual(idx, []);
+  const { rows: fn } = await db.query("SELECT 1 FROM pg_proc WHERE proname = 'licitaok_numeros_ano'");
+  assert.deepStrictEqual(fn, []);
+  const sync = require('../src/sync');
+  const chave = `num-${Date.now()}`;
+  await sync.upsertBatch([{ chave, fonte: 'pncp', numero: 'PE 055/2026', objeto: 'x' }]);
+  const { rows: [l] } = await db.query('SELECT numeros_ano FROM licitacoes WHERE chave = $1', [chave]);
+  assert.deepStrictEqual(l.numeros_ano, ['55/2026']);
+  const { rows: achou } = await db.query("SELECT 1 FROM licitacoes WHERE chave = $1 AND numeros_ano @> ARRAY['55/2026']::text[]", [chave]);
+  assert.strictEqual(achou.length, 1);
 });
