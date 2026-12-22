@@ -1426,3 +1426,9 @@ CREATE TABLE IF NOT EXISTS desempenho_postgres (
   temp_bytes    DOUBLE PRECISION
 );
 CREATE INDEX IF NOT EXISTS desempenho_postgres_em_idx ON desempenho_postgres (em);
+
+-- Edital republicado (src/situacao-edital.js): o órgão publicou outro com o mesmo processo e objeto (21/12/2026).
+-- Sem chave estrangeira de propósito: a limpeza da base (Base de Dados) apaga editais antigos sem tocar nesta coluna.
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS republicada_por BIGINT;
+-- Última conferência da situação do edital no PNCP (src/situacao-edital.js, conferirRelevantes).
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS situacao_conferida_em TIMESTAMPTZ;

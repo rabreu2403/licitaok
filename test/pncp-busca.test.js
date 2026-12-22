@@ -58,7 +58,7 @@ test('API de consulta sem resposta: troca para a busca do portal e conta o camin
       if (u.searchParams.get('status') === 'recebendo_proposta') {
         return u.searchParams.get('ufs') === 'MG' ? { items: [daBusca()], total: 1 } : { items: [], total: 0 };
       }
-      // status=todos: um publicado hoje, um antigo atualizado hoje (fica de fora), e um atualizado há tempo (para)
+      // status=todos: um publicado hoje, um antigo atualizado hoje (só atualiza a situação), e um atualizado há tempo (para)
       if (u.searchParams.get('ufs') !== 'SP') return { items: [], total: 0 };
       return {
         total: 3,
@@ -70,7 +70,8 @@ test('API de consulta sem resposta: troca para a busca do portal e conta o camin
       };
     },
   })) itens.push(...b);
-  assert.deepEqual(itens.map((i) => i.chave).sort(), ['10693916000128-1-000003/2025', 'novo-1']);
+  assert.deepEqual(itens.map((i) => i.chave).sort(), ['10693916000128-1-000003/2025', 'novo-1', 'velho-1']);
+  assert.deepEqual(itens.filter((i) => i.so_atualizar).map((i) => i.chave), ['velho-1'], 'o antigo só corrige a situação (src/situacao-edital.js)');
   assert.equal(urls.filter((u) => u.includes('/api/consulta/')).length, 3, 'desiste da API depois de 3 páginas ruins');
   assert.match(info.caminho, /API de consulta → Busca do portal/);
   assert.ok(logs.some((m) => /usando a busca do portal/.test(m)));

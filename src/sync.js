@@ -35,6 +35,16 @@ const UPSERT_SQL = `
      OR ${COLS.map((c) => (c === 'raw' ? `(${RAW_SET.replace(/^raw = /, '')}) IS DISTINCT FROM licitacoes.raw` : `COALESCE(EXCLUDED.${c}, licitacoes.${c}) IS DISTINCT FROM licitacoes.${c}`)).join('\n     OR ')}
   RETURNING (xmax = 0) AS inserted`;
 
+// Edital que a fonte só mandou porque foi atualizado (so_atualizar, ex.: PNCP /contratacoes/atualizacao): corrige a
+// situação (revogado, anulado, suspenso...) e as datas do edital que já está na base; não cria edital novo.
+const ATUALIZAR_SQL = `
+  UPDATE licitacoes SET situacao = coalesce($2, situacao), data_abertura = coalesce($3, data_abertura),
+         data_encerramento = coalesce($4, data_encerramento),
+         raw = CASE WHEN jsonb_typeof(raw) = 'object' AND jsonb_typeof($5::jsonb) = 'object' THEN raw || $5::jsonb ELSE coalesce($5::jsonb, raw) END,
+         updated_at = now()
+   WHERE chave = $1 AND (situacao IS DISTINCT FROM coalesce($2, situacao)
+      OR data_abertura IS DISTINCT FROM coalesce($3, data_abertura) OR data_encerramento IS DISTINCT FROM coalesce($4, data_encerramento))`;
+
 // Regras do tipo 'plataforma': marca registros cujo link de origem pertence ao domínio da plataforma.
 function plataformaTagger(fontes) {
   const regras = fontes
@@ -56,6 +66,10 @@ async function upsertBatch(items) {
   await db.tx(async (client) => {
     for (const it of items) {
       if (!it || !it.chave) continue;
+      if (it.so_atualizar) {
+        await client.query(ATUALIZAR_SQL, [it.chave, it.situacao ?? null, it.data_abertura ?? null, it.data_encerramento ?? null, JSON.stringify(it.raw ?? null)]);
+        continue;
+      }
       if (!it.plataforma) it.plataforma = plataformas.detectar(it);
       it.numeros_ano = diarios.numerosAno(it.numero);
       const vals = COLS.map((c) => (c === 'raw' ? JSON.stringify(it.raw ?? null) : it[c] ?? null));
@@ -163,6 +177,7 @@ async function coletar(fonte, { tag, log }) {
 // Depois da coleta: liga os avisos dos diários, calcula a aderência dos editais novos e envia os alertas.
 // Uma por vez; se pedirem de novo enquanto roda, roda mais uma vez no fim.
 let posRodando = null;
+let republicadosBaseToda = false;
 let posDeNovo = false;
 async function posProcessar(log) {
   if (posRodando) { posDeNovo = true; return posRodando; }
@@ -174,6 +189,9 @@ async function posProcessar(log) {
     do {
       posDeNovo = false;
       resumo.diarios = await etapa('Ligar avisos dos diários aos editais', () => diarios.casarPendentes({ log })).catch((e) => { log(`[diarios] ${e.message}`); return null; });
+      // Edital republicado (mesmo órgão, processo e objeto): a base inteira na primeira rodada do processo, depois só os recentes.
+      resumo.republicados = await etapa('Marcar editais republicados', () => require('./situacao-edital').marcarRepublicados({ tudo: !republicadosBaseToda, log }))
+        .then((n) => { republicadosBaseToda = true; return n; }).catch((e) => { log(`[situacao] ${e.message}`); return null; });
       try {
         resumo.licitantes = await etapa('Classificar órgãos', () => require('./licitante').enriquecer({ log })).catch((e) => { log(`[licitante] ${e.message}`); return null; });
         // Sigla de órgãos novos ou ainda sem sigla, pela IA (até 200 por coleta; sem a chave da IA não faz nada).
@@ -182,6 +200,8 @@ async function posProcessar(log) {
         resumo.alertas = await etapa('Enviar alertas', () => alertas.enviarAlertas({ log }));
         // Filtro por significado (src/semantica.js): vetores dos editais novos e editais parecidos com os acompanhados.
         resumo.semantica = await etapa('Filtro por significado', () => require('./semantica').rodar({ log })).catch((e) => { log(`[semantica] ${e.message}`); return null; });
+        // Situação (revogado, anulado...) dos acompanhados e dos com nota 3+, conferida no PNCP (src/situacao-edital.js).
+        resumo.situacao = await etapa('Conferir situação no PNCP', () => require('./situacao-edital').conferirRelevantes({ log })).catch((e) => { log(`[situacao] ${e.message}`); return null; });
       } catch (e) {
         log(`[sync] aderência/alertas falhou: ${e.message}`);
       }
