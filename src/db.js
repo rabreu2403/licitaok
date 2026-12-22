@@ -13,7 +13,8 @@ const needsSsl = /sslmode=require|neon\.tech|replit/.test(config.databaseUrl);
 // Mesma conexão do app; a API de diagnóstico (src/diag.js) abre conexões avulsas com ela.
 const conexao = {
   connectionString: config.databaseUrl,
-  ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
+  // DB_SSL_VERIFICAR=1 confere o certificado do banco (ligar se o banco for externo e tiver certificado reconhecido).
+  ssl: needsSsl ? { rejectUnauthorized: process.env.DB_SSL_VERIFICAR === '1' } : undefined,
 };
 // 20 conexões (eram 10): as páginas dividem o pool com as tarefas de fundo (coleta, aderência, sondagem...).
 const pool = new Pool({ ...conexao, max: Number(process.env.DB_POOL_MAX || 20) });

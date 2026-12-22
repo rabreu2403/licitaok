@@ -1,0 +1,21 @@
+<%- include('partials/header', { titulo: 'Confirme o seu e-mail' }) %>
+<section class="card estreito">
+  <h1>Confirme o seu e-mail</h1>
+  <% if (token) { %>
+  <p>Clique no botão para confirmar que este e-mail é seu.</p>
+  <form method="post" action="/confirmar-email" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="t" value="<%= token %>">
+    <button class="btn">Confirmar e-mail</button>
+  </form>
+  <% } else if (para) { %>
+  <% if (falhou) { %><div class="flash erro">Não conseguimos enviar o link de confirmação para <strong><%= para %></strong>. Espere alguns minutos e tente entrar para receber outro.</div>
+  <% } else { %><div class="flash ok">Enviamos um link de confirmação para <strong><%= para %></strong>. Confira também a caixa de spam.</div><% } %>
+  <p class="muted">O link vale por 24 horas. Depois de confirmar, entre com o seu e-mail e senha. Se precisar de outro link, é só tentar entrar de novo.</p>
+  <p><a href="/login">Ir para o login</a></p>
+  <% } else { %>
+  <p>O link está incompleto. Entre com o seu e-mail e senha para receber outro.</p>
+  <p><a href="/login">Ir para o login</a></p>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

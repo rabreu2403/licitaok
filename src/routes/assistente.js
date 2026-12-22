@@ -26,7 +26,7 @@ async function contador(req, res, next) {
 }
 
 async function carregar(req, conversaId) {
-  const { rows: [c] } = await db.query('SELECT * FROM assistente_conversas WHERE id = $1 AND company_id = $2', [conversaId, req.user.company_id]);
+  const { rows: [c] } = await db.query("SELECT * FROM assistente_conversas WHERE id = $1 AND company_id = $2 AND (user_id = $3 OR tipo = 'revisao')", [conversaId, req.user.company_id, req.user.id]);
   return c;
 }
 

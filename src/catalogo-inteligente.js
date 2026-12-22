@@ -410,7 +410,7 @@ async function blocosDoDocumento(doc) {
   const pdf = (buf) => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') }, title: doc.titulo.slice(0, 200) });
   if (doc.conteudo) return [pdf(doc.conteudo)];
   const { getBuffer } = require('./sources/http');
-  const { buf, tipo } = await getBuffer(doc.url, { maxBytes: MAX_PDF_MB * 1024 * 1024 });
+  const { buf, tipo } = await getBuffer(doc.url, { maxBytes: MAX_PDF_MB * 1024 * 1024, publico: true });
   if (ehPdf(buf) || tipo === 'application/pdf') {
     if (!ehPdf(buf)) throw new Error('o link não trouxe um PDF válido');
     return [pdf(buf)];

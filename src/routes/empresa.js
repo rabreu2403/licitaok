@@ -47,15 +47,17 @@ router.post('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => 
     const senha = senhaTemporaria();
     const eq = equipesDoForm(req.body);
     const { rows: [novo] } = await db.query(
-      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password, equipe_analise, equipe_juridica, gerente_bid)
-       VALUES ($1, $2, $3, $4, 'member', true, $5, $6, $7) RETURNING id`,
+      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password, equipe_analise, equipe_juridica, gerente_bid, email_confirmado, senha_temporaria_ate)
+       VALUES ($1, $2, $3, $4, 'member', true, $5, $6, $7, false, now() + interval '48 hours') RETURNING id`,
       [req.user.company_id, nome, email, await bcrypt.hash(senha, 10), eq.analise, eq.juridica, eq.gerente],
     );
     // Usuário novo começa habilitado em todos os CNPJs da empresa; ele (ou o administrador) ajusta depois.
     await db.query('INSERT INTO usuario_cnpjs (user_id, cnpj_id) SELECT $1, id FROM empresa_cnpjs WHERE company_id = $2', [novo.id, req.user.company_id]);
     // E-mail de boas-vindas com a senha temporária (troca obrigatória no primeiro acesso).
     const env = await require('../notificacoes').boasVindas({ nome, email, senha, empresa: req.user.company_name, por: req.user.name });
-    if (env.ok) flash(req, 'ok', `Usuário ${email} criado. Enviamos a senha temporária por e-mail.`);
+    // A senha só foi para o e-mail: quem entrar com ela provou que o endereço é seu.
+    if (env.ok) await db.query('UPDATE users SET email_confirmado = true WHERE id = $1', [novo.id]);
+    if (env.ok) flash(req, 'ok', `Usuário ${email} criado. Enviamos a senha temporária por e-mail (vale por 48 horas).`);
     else {
       req.session.novaSenha = { email, senha };
       flash(req, 'aviso', `Usuário ${email} criado, mas o e-mail não foi enviado (${env.status === 'nao_configurado' ? 'envio de e-mail não configurado' : 'falha no envio'}). Passe a senha abaixo para a pessoa.`);
@@ -125,7 +127,7 @@ router.post('/empresa/usuarios/:id/senha', requireCompanyAdmin, async (req, res,
     const u = await alvo(req);
     if (!u) return res.status(404).end();
     const senha = senhaTemporaria();
-    await db.query('UPDATE users SET password_hash=$2, must_change_password=true WHERE id=$1', [u.id, await bcrypt.hash(senha, 10)]);
+    await db.query("UPDATE users SET password_hash=$2, must_change_password=true, senha_temporaria_ate=now() + interval '48 hours' WHERE id=$1", [u.id, await bcrypt.hash(senha, 10)]);
     await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1", [u.id]);
     const env = await require('../notificacoes').boasVindas({ nome: u.name, email: u.email, senha, empresa: req.user.company_name, por: req.user.name, nova: true });
     if (env.ok) flash(req, 'ok', `Nova senha temporária enviada por e-mail para ${u.email}.`);

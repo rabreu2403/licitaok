@@ -74,17 +74,27 @@ function flashLocals(req, res, next) {
   next();
 }
 
-// Limitador simples de tentativas de login (em memória, por IP+e-mail).
+// Limitador de tentativas de login erradas (em memória, janelas de 15 minutos): por IP + e-mail, só por IP (uma senha
+// testada em muitos e-mails) e só por e-mail (muitos IPs contra uma conta). Entrar com sucesso devolve a tentativa.
+const JANELA_LOGIN = 15 * 60_000;
+const LIMITES_LOGIN = { par: 10, ip: 50, email: 50 };
 const tentativas = new Map();
 function loginLimiter(req, res, next) {
-  const key = `${req.ip}|${String((req.body && req.body.email) || '').toLowerCase()}`;
+  const email = String((req.body && req.body.email) || '').trim().toLowerCase().slice(0, 200);
   const agora = Date.now();
-  const t = tentativas.get(key) || { n: 0, desde: agora };
-  if (agora - t.desde > 15 * 60_000) { t.n = 0; t.desde = agora; }
-  if (t.n >= 10) return res.status(429).render('login', { erro: 'Muitas tentativas. Aguarde 15 minutos.', email: req.body.email, next: '' });
-  t.n++;
-  tentativas.set(key, t);
-  req.resetLoginLimiter = () => tentativas.delete(key);
+  if (tentativas.size > 20_000) for (const [k, t] of tentativas) if (agora - t.desde > JANELA_LOGIN) tentativas.delete(k);
+  const chaves = [[`par|${req.ip}|${email}`, LIMITES_LOGIN.par], [`ip|${req.ip}`, LIMITES_LOGIN.ip], [`email|${email}`, LIMITES_LOGIN.email]];
+  const usos = chaves.map(([k, max]) => {
+    let t = tentativas.get(k);
+    if (!t || agora - t.desde > JANELA_LOGIN) t = { n: 0, desde: agora };
+    return { k, t, max };
+  });
+  if (usos.some(({ t, max }) => t.n >= max)) return res.status(429).render('login', { erro: 'Muitas tentativas. Aguarde 15 minutos.', email, next: '' });
+  for (const { k, t } of usos) { t.n++; tentativas.set(k, t); }
+  req.resetLoginLimiter = () => {
+    tentativas.delete(usos[0].k);
+    for (const { t } of usos.slice(1)) t.n = Math.max(0, t.n - 1);
+  };
   next();
 }
 

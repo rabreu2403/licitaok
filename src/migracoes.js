@@ -385,6 +385,17 @@ MIGRACOES['2026-12-21-datas-sem-fuso-sao-brasilia'] = async () => {
   return Object.entries(total).map(([c, n]) => `${c}: ${n}`).join(', ');
 };
 
+// Arquivo de edital enviado por alguém passa a ser só da empresa de quem enviou (antes, todas as empresas que
+// acompanhavam o edital viam). Se o usuário não existe mais, vale a única empresa que acompanha o edital.
+MIGRACOES['2026-12-22-arquivos-por-empresa'] = async () => {
+  const a = await db.query(`UPDATE licitacao_arquivos a SET company_id = u.company_id FROM users u
+    WHERE u.id = a.enviado_por AND a.company_id IS NULL`);
+  const b = await db.query(`UPDATE licitacao_arquivos a SET company_id = f.company_id
+     FROM (SELECT licitacao_id, min(company_id) AS company_id FROM favoritos GROUP BY licitacao_id HAVING count(DISTINCT company_id) = 1) f
+    WHERE f.licitacao_id = a.licitacao_id AND a.enviado_por IS NOT NULL AND a.company_id IS NULL`);
+  return `${a.rowCount + b.rowCount} arquivo(s) enviado(s) vinculados à empresa`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

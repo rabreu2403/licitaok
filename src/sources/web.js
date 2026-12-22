@@ -76,7 +76,7 @@ function toItem(e, fonte) {
 async function* fetchAll({ fonte, log = console.log }) {
   const cfg = fonte.config || {};
   if (!cfg.url) throw new Error('config.url não informado');
-  const body = await getText(cfg.url);
+  const body = await getText(cfg.url, { publico: true });
   const isFeed = /^\s*(<\?xml[^>]*>\s*)?<(rss|feed|rdf:RDF)[\s>]/i.test(body || '');
   let entradas = isFeed ? parseFeed(body) : parseHtmlLinks(body || '', cfg.url);
   const palavras = (cfg.palavras && cfg.palavras.length ? cfg.palavras : PALAVRAS_PADRAO).map(sem);

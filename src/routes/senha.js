@@ -95,7 +95,7 @@ router.post('/nova-senha', semCache, async (req, res, next) => {
       const { rowCount } = await c.query('UPDATE senha_resets SET usado_em = now() WHERE id = $1 AND usado_em IS NULL AND expira_em > now()', [r.id]);
       if (!rowCount) return false;
       await c.query('UPDATE senha_resets SET usado_em = now() WHERE user_id = $1 AND usado_em IS NULL', [r.user_id]);
-      await c.query('UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1', [r.user_id, hash]);
+      await c.query('UPDATE users SET password_hash = $2, must_change_password = false, senha_temporaria_ate = NULL, email_confirmado = true WHERE id = $1', [r.user_id, hash]);
       await c.query("DELETE FROM session WHERE (sess->>'userId')::int = $1", [r.user_id]); // encerra sessões abertas
       return true;
     });

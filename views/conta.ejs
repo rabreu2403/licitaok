@@ -47,9 +47,10 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Senha atual <input type="password" name="atual" required autocomplete="current-password"></label>
     <div class="lado">
-      <label>Nova senha <input type="password" name="nova" minlength="8" required autocomplete="new-password"></label>
-      <label>Repita <input type="password" name="nova2" minlength="8" required autocomplete="new-password"></label>
+      <label>Nova senha <input type="password" name="nova" minlength="10" required autocomplete="new-password"></label>
+      <label>Repita <input type="password" name="nova2" minlength="10" required autocomplete="new-password"></label>
     </div>
+    <small class="muted">Mínimo de 10 caracteres, com pelo menos 3 destes: letra minúscula, letra maiúscula, número e símbolo. As sessões abertas em outros aparelhos são encerradas.</small>
     <button class="btn">Alterar senha</button>
   </form>
 </section>

@@ -92,7 +92,7 @@ O botão **Testar** mostra os primeiros itens que a fonte retornaria, sem gravar
 1. **Importe o projeto.** Crie um Repl com "Import from GitHub" (se o código estiver num repositório) ou envie o `.zip` em "Upload". O Replit reconhece o `.replit` e usa Node.js 20.
 2. **Adicione o banco.** Abra a aba **Database** e crie um PostgreSQL. O Replit preenche o `DATABASE_URL` sozinho.
 3. **Cadastre os Secrets** (ícone de cadeado):
-   - `SESSION_SECRET`: um texto longo e aleatório.
+   - `SESSION_SECRET`: um texto longo e aleatório. Sem ele, em produção, todas as pessoas precisam entrar de novo a cada reinício.
    - `PLATFORM_ADMIN_EMAILS`: seu e-mail, para administrar fontes, catálogo e sincronização.
    - Os demais itens são opcionais e estão explicados em `.env.example`.
 4. **Clique em Run.** As tabelas são criadas automaticamente na primeira execução.
@@ -209,6 +209,9 @@ O Replit tem dois bancos: o de **desenvolvimento** (o do Shell e do botão Run) 
 - **Gerente do bid:** quem começa a acompanhar um edital e é "Gerente do bid" vira o gerente dele. No fluxo do edital, o gerente (ou o administrador) pode delegar a gerência a outro usuário da empresa.
 - **Análise Inicial:** no fluxo do edital, o botão "Solicitar avaliação da Análise Inicial" manda um e-mail para cada membro da equipe (menos quem pediu), com o resumo do edital e o link para registrar a opinião (Participar / Não participar / Precisa de mais informações + parecer). Quem não responder em 24h recebe um e-mail de urgência (uma vez).
 - **Novo usuário:** recebe por e-mail a senha temporária e troca no primeiro acesso. Sem e-mail configurado, a senha aparece na tela para o administrador repassar.
+- **Cadastro de empresa:** quem cadastra precisa confirmar o e-mail (link de 24 horas) antes de entrar. Sem e-mail configurado, entra direto. Os endereços de `PLATFORM_ADMIN_EMAILS` só viram administradores da plataforma com o e-mail confirmado. São aceitos 5 cadastros por hora por IP.
+- **Senhas:** mínimo de 10 caracteres com 3 tipos diferentes. A senha temporária vale 48 horas. Trocar a senha encerra as sessões abertas em outros aparelhos.
+- **Tentativas de login:** em 15 minutos, 10 erros por IP e e-mail, 50 por IP e 50 por e-mail.
 - **Esqueci minha senha:** na tela de login, o próprio usuário pede um link por e-mail (vale 30 minutos e uma única vez). A resposta é sempre a mesma, exista ou não a conta; só o hash do token fica no banco; o link usa `APP_URL`; ao trocar a senha, todas as sessões abertas do usuário são encerradas. Limites: 3 pedidos por hora por e-mail e 20 por hora por IP.
 
 ### Configurar o envio de e-mail (Resend)

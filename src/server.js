@@ -123,7 +123,7 @@ app.use((err, req, res, next) => {
   await db.migrate();
   console.log('[início] tabelas em dia; migrações de dados…');
   await require('./migracoes').rodar();
-  if (config.sessionSecret === 'dev-inseguro-troque-isto') console.warn('[aviso] Defina SESSION_SECRET nos Secrets do Replit.');
+  if (config.semSessionSecret) console.warn('[aviso] SESSION_SECRET não está definido nos Secrets do Replit: a cada reinício todas as pessoas precisam entrar de novo. Defina um texto longo e aleatório.');
   pronto = true;
   if (diag.situacao().ativa) diag.prepararPapel(); // papel só de leitura da API de diagnóstico (não trava a subida)
   console.log(`LicitaOK rodando na porta ${config.port}`);

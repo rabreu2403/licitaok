@@ -12,6 +12,9 @@ test('SQL livre: só um comando de leitura', () => {
   for (const ruim of ['delete from users', 'update users set role = 1', 'drop table users', 'select 1; drop table users', 'insert into x values (1)',
     "select set_config('role', 'x', true)", 'select "set_config"($$role$$, $$x$$, true)', 'select pg_terminate_backend(1)', 'select pg_sleep(30)',
     'select pg_advisory_lock(1)', "select lo_import('/etc/passwd')", 'select * into nova from users', 'select U&"\\0073et_config"(1)',
+    // Função proibida escondida no que parecia texto ou comentário (dez/2026).
+    "select E'\\'', set_config('role','none',true), E'\\''", "select '--', set_config('role','none',true)", "select '/*', set_config('role','none',true), '*/'",
+    'select 1 as "\'", set_config(\'role\',\'none\',true) as "\'"', "select U&'x'", "select * from ts_stat('select 1')", "select 'sem fim", 'select 1 /* sem fim',
     'grant all on users to public', 'set role postgres', 'copy users to stdout', 'vacuum', '']) {
     assert.throws(() => diag.validarSql(ruim, 10), ruim);
   }

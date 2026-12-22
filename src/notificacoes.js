@@ -16,13 +16,13 @@ async function boasVindas({ nome, email: para, senha, empresa, por, nova = false
     nova ? `${esc(por)} gerou uma nova senha temporária para você no LicitaOK.`
       : `${esc(por)} criou seu acesso ao LicitaOK, a plataforma de licitações da <strong>${esc(empresa)}</strong>.`,
     `Usuário: <strong>${esc(para)}</strong><br>Senha temporária: <strong style="font-family:monospace;font-size:16px">${esc(senha)}</strong>`,
-    'No primeiro acesso você vai escolher uma senha nova.',
+    'Ela vale por 48 horas. No primeiro acesso você vai escolher uma senha nova.',
   ];
   return email.enviar({
     para, assunto, tipo: 'boas_vindas',
     html: email.html({ titulo: nova ? 'Nova senha temporária' : 'Bem-vindo ao LicitaOK', paragrafos: p, botao: { href: link, texto: 'Entrar no LicitaOK' },
       rodape: 'Se você não esperava este e-mail, ignore-o ou avise o administrador da sua empresa.' }),
-    texto: `Olá, ${nome}!\nUsuário: ${para}\nSenha temporária: ${senha}\nEntre em ${link} e troque a senha no primeiro acesso.`,
+    texto: `Olá, ${nome}!\nUsuário: ${para}\nSenha temporária: ${senha}\nEntre em ${link} e troque a senha no primeiro acesso (a temporária vale por 48 horas).`,
   });
 }
 

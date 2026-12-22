@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+require('../src/sources/url-segura')._permitirInternos(true); // estes testes trocam o fetch por um falso
 const Module = require('module');
 
 const orig = Module._load;

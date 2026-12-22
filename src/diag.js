@@ -7,7 +7,7 @@
  *  2. Cada chamada precisa do cabeçalho "Authorization: Bearer <DIAG_API_TOKEN>" (nunca na URL).
  *  3. Cada consulta roda numa conexão própria, numa transação READ ONLY que termina sempre em ROLLBACK,
  *     com tempo máximo (statement_timeout) e limite de linhas; a conexão é fechada no fim.
- *  4. Dentro da transação o app troca para o papel "licitaok_diag" (SET LOCAL ROLE), criado aqui ao iniciar,
+ *  4. A conexão entra direto como o papel "licitaok_diag" (ou, se o banco não deixar, troca para ele com SET LOCAL ROLE), criado aqui ao iniciar,
  *     que só tem SELECT nas colunas permitidas: senhas, hashes, tokens, sessões, e-mails, WhatsApp, nomes
  *     de usuários e arquivos (bytea) ficam de fora. Sem esse papel, a consulta SQL livre fica bloqueada.
  *  5. SQL livre: um único comando SELECT/WITH/EXPLAIN/TABLE/VALUES, sem funções administrativas.
@@ -54,6 +54,9 @@ function tokenConfere(enviado) {
 // ---------------------------------------------------------------- papel só de leitura
 let papelPronto = false;
 let papelErro = 'ainda não preparado';
+// Conexão entrando direto como licitaok_diag. Assim a consulta não tem para qual papel voltar: mesmo que passe da
+// validação, não alcança as colunas escondidas. Se o banco não deixar, vale o jeito antigo (SET LOCAL ROLE).
+let conexaoDireta = null;
 const ident = (s) => `"${String(s).replace(/"/g, '""')}"`;
 
 /** Cria o papel licitaok_diag (se faltar) e acerta as permissões coluna a coluna. Roda ao iniciar o app. */
@@ -91,6 +94,7 @@ async function prepararPapel() {
     for (const [t, cs] of Object.entries(tirar)) await c.query(`REVOKE SELECT (${cs.map(ident).join(', ')}) ON ${ident(t)} FROM ${PAPEL}`);
     for (const [t, cs] of Object.entries(dar)) await c.query(`GRANT SELECT (${cs.map(ident).join(', ')}) ON ${ident(t)} TO ${PAPEL}`);
     papelPronto = true; papelErro = null;
+    conexaoDireta = await prepararLogin(c);
     const n = Object.values(dar).flat().length + Object.values(tirar).flat().length;
     if (n) console.log(`[diag] papel ${PAPEL} pronto (${n} permissão(ões) de coluna ajustada(s)).`);
   } catch (e) {
@@ -98,6 +102,28 @@ async function prepararPapel() {
     console.warn(`[diag] papel só de leitura indisponível (${e.message}). A consulta SQL livre fica bloqueada; os relatórios fixos continuam.`);
   } finally {
     c.release();
+  }
+}
+
+/** Libera o login do papel e testa a conexão. A senha sai do token e do endereço do banco: não precisa ser guardada. */
+async function prepararLogin(c) {
+  try {
+    const senha = crypto.createHmac('sha256', String(config.diagToken)).update(`${PAPEL}|${config.databaseUrl}`).digest('base64url');
+    const u = new URL(config.databaseUrl);
+    u.username = PAPEL; u.password = senha;
+    const cx = { ...db.conexao, connectionString: u.toString() };
+    await c.query(`ALTER ROLE ${PAPEL} LOGIN PASSWORD '${senha}' CONNECTION LIMIT 10`);
+    const t = new Client({ ...cx, connectionTimeoutMillis: 5000 });
+    t.on('error', () => {});
+    try {
+      await t.connect();
+      const { rows: [r] } = await t.query('SELECT session_user::text AS s, (SELECT count(*)::int FROM pg_auth_members WHERE member = (SELECT oid FROM pg_roles WHERE rolname = $1)) AS n', [PAPEL]);
+      if (r.s !== PAPEL || r.n) throw new Error('a conexão não ficou só com o papel de leitura');
+    } finally { await t.end().catch(() => {}); }
+    return cx;
+  } catch (e) {
+    console.warn(`[diag] conexão própria do papel de leitura indisponível (${e.message}); segue trocando de papel dentro da conexão do app.`);
+    return null;
   }
 }
 
@@ -135,14 +161,14 @@ async function executar(sql, params = [], { limite = LIMITE_PADRAO, exigirPapel 
     const e = new Error(`Consulta SQL livre bloqueada: o papel só de leitura não está pronto (${papelErro}). Use os relatórios fixos.`);
     e.status = 503; throw e;
   }
-  const c = new Client({ ...db.conexao, application_name: 'licitaok-diag', statement_timeout: TEMPO_MAXIMO_MS, query_timeout: TEMPO_MAXIMO_MS + 2000 });
+  const c = new Client({ ...(conexaoDireta || db.conexao), application_name: 'licitaok-diag', statement_timeout: TEMPO_MAXIMO_MS, query_timeout: TEMPO_MAXIMO_MS + 2000 });
   await c.connect();
   try {
     await c.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await c.query(`SET LOCAL statement_timeout = ${TEMPO_MAXIMO_MS}`);
     await c.query("SET LOCAL lock_timeout = '2s'");
     await c.query("SET LOCAL idle_in_transaction_session_timeout = '30s'");
-    if (papelPronto) await c.query(`SET LOCAL ROLE ${PAPEL}`);
+    if (papelPronto && !conexaoDireta) await c.query(`SET LOCAL ROLE ${PAPEL}`);
     const r = await c.query({ text: sql, values: params, rowMode: 'array', queryMode: 'extended' });
     const colunas = r.fields.map((f) => f.name);
     let linhas = r.rows.slice(0, limite).map((l) => l.map(limpaValor));
@@ -161,14 +187,56 @@ async function executar(sql, params = [], { limite = LIMITE_PADRAO, exigirPapel 
 }
 
 // ---------------------------------------------------------------- validação do SQL livre
-const PROIBIDO = /\b(set_config|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_sleep\w*|pg_(try_)?advisory\w*|lo_\w+|pg_read_\w+|pg_ls_\w+|pg_stat_file|pg_file_\w+|dblink\w*|pg_notify|pg_logical_\w+|pg_replication_\w+|pg_create_\w+|pg_drop_\w+|pg_switch_\w+|pg_stat_reset\w*|pg_import_\w+|query_to_xml\w*|table_to_xml\w*|cursor_to_xml\w*|database_to_xml\w*|schema_to_xml\w*|current_setting|pg_backend_pid)\b/i;
+const PROIBIDO = /\b(set_config|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_sleep\w*|pg_(try_)?advisory\w*|lo_\w+|pg_read_\w+|pg_ls_\w+|pg_stat_file|pg_file_\w+|dblink\w*|pg_notify|pg_logical_\w+|pg_replication_\w+|pg_create_\w+|pg_drop_\w+|pg_switch_\w+|pg_stat_reset\w*|pg_import_\w+|query_to_xml\w*|table_to_xml\w*|cursor_to_xml\w*|database_to_xml\w*|schema_to_xml\w*|ts_stat|ts_rewrite|current_setting|pg_backend_pid)\b/i;
 
+/**
+ * O SQL sem comentários e com os textos trocados por '', lido caractere a caractere como o Postgres faz. Com expressões
+ * regulares separadas dava para esconder uma função proibida dentro do que parecia texto ou comentário (dez/2026).
+ * Lança erro no que não é preciso num diagnóstico e só complica a leitura: textos E'...' e U&'...', e aspas sem fim.
+ */
 function semComentariosNemTextos(sql) {
-  return String(sql)
-    .replace(/--[^\n]*/g, ' ')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\$([A-Za-z_]\w*)?\$[\s\S]*?\$\1\$/g, "''")
-    .replace(/'(?:[^']|'')*'/g, "''");
+  const s = String(sql);
+  const recusa = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
+  let out = '';
+  let i = 0;
+  const ateAspas = (q) => { // i está na aspa de abertura; devolve o conteúdo e deixa i depois da de fechamento
+    let txt = '';
+    for (i++; i < s.length; i++) {
+      if (s[i] !== q) { txt += s[i]; continue; }
+      if (s[i + 1] === q) { txt += q; i++; continue; }
+      i++;
+      return txt;
+    }
+    return recusa('Aspas sem fechamento.');
+  };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "'") {
+      if (/(^|[^\w$])(e|u&)$/i.test(out)) recusa("Textos E'...' e U&'...' não são aceitos: use aspas simples comuns.");
+      ateAspas("'");
+      out += "''";
+    } else if (c === '"') {
+      if (/(^|[^\w$])u&$/i.test(out)) recusa('Identificadores U&"..." não são aceitos.');
+      out += ` "${ateAspas('"')}" `;
+    } else if (s.startsWith('--', i)) {
+      while (i < s.length && s[i] !== '\n' && s[i] !== '\r') i++;
+      out += ' ';
+    } else if (s.startsWith('/*', i)) {
+      let nivel = 0; // no Postgres um comentário pode ter outro dentro
+      do {
+        if (s.startsWith('/*', i)) { nivel++; i += 2; } else if (s.startsWith('*/', i)) { nivel--; i += 2; } else i++;
+      } while (nivel && i < s.length);
+      if (nivel) recusa('Comentário sem fechamento.');
+      out += ' ';
+    } else if (c === '$' && !/[\w$\u0080-\uffff]$/.test(out) && /^\$([A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/.test(s.slice(i, i + 80))) {
+      const [marca] = /^\$([A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/.exec(s.slice(i, i + 80));
+      const fim = s.indexOf(marca, i + marca.length);
+      if (fim < 0) recusa('Texto $$ sem fechamento.');
+      i = fim + marca.length;
+      out += "''";
+    } else { out += c; i++; }
+  }
+  return out;
 }
 
 /** Devolve { sql, explain } pronto para rodar, ou lança erro com o motivo. */
@@ -178,7 +246,6 @@ function validarSql(bruto, limite) {
   if (sql.length > 20000) throw Object.assign(new Error('SQL grande demais (máx. 20.000 caracteres).'), { status: 400 });
   const limpo = semComentariosNemTextos(sql);
   if (limpo.includes(';')) throw Object.assign(new Error('Só um comando por vez (sem ";").'), { status: 400 });
-  if (/\bU&/i.test(limpo)) throw Object.assign(new Error('Identificadores U&"..." não são aceitos.'), { status: 400 });
   const normal = limpo.replace(/"/g, '');
   const primeira = (normal.trim().match(/^\(*\s*(\w+)/) || [])[1] || '';
   if (!/^(select|with|explain|table|values)$/i.test(primeira)) throw Object.assign(new Error('Só consultas de leitura: SELECT, WITH, EXPLAIN, TABLE ou VALUES.'), { status: 400 });

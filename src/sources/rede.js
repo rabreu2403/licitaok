@@ -19,7 +19,8 @@ const tls = require('tls');
 const https = require('https');
 const httpMod = require('http');
 const crypto = require('crypto');
-const { Readable } = require('stream');
+const zlib = require('zlib');
+const { Readable, pipeline } = require('stream');
 
 const ERROS_CADEIA = new Set([
   'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
@@ -196,7 +197,8 @@ async function requisitarNode(url, opts, ajuste, redirecoes = 0) {
   }
   return new Promise((resolve, reject) => {
     const { fechar, ...extra } = conexao;
-    const req = mod.request(u, { method: opts.method || 'GET', headers: cabecalhosParaObjeto(opts.headers), signal: opts.signal, ...tlsOpts, ...extra }, (res) => {
+    const lookup = opts.publico ? { lookup: require('./url-segura').lookupPublico } : {};
+    const req = mod.request(u, { method: opts.method || 'GET', headers: cabecalhosParaObjeto(opts.headers), signal: opts.signal, ...lookup, ...tlsOpts, ...extra }, (res) => {
       const st = res.statusCode;
       if (st >= 300 && st < 400 && res.headers.location && (opts.redirect || 'follow') === 'follow') {
         res.resume();
@@ -212,7 +214,10 @@ async function requisitarNode(url, opts, ajuste, redirecoes = 0) {
       const headers = new Headers();
       for (const [k, v] of Object.entries(res.headers)) [].concat(v).forEach((x) => headers.append(k, String(x)));
       const semCorpo = st === 204 || st === 304 || (opts.method || 'GET') === 'HEAD';
-      const corpo = semCorpo ? null : Readable.toWeb(res);
+      // Alguns servidores comprimem mesmo sem o pedido dizer que aceita (o fetch abre sozinho; aqui, não).
+      const abrir = { gzip: zlib.createGunzip, 'x-gzip': zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress }[String(res.headers['content-encoding'] || '').toLowerCase()];
+      if (abrir && !semCorpo) { headers.delete('content-encoding'); headers.delete('content-length'); }
+      const corpo = semCorpo ? null : Readable.toWeb(abrir ? pipeline(res, abrir(), () => {}) : res);
       if (semCorpo) res.resume();
       const resp = new Response(corpo, { status: st < 200 ? 200 : st, statusText: res.statusMessage || '', headers });
       Object.defineProperty(resp, 'url', { value: url });
@@ -225,6 +230,15 @@ async function requisitarNode(url, opts, ajuste, redirecoes = 0) {
 }
 
 let fetchBase = (...a) => fetch(...a);
+// Endereço de usuário ou de terceiro (opts.publico, ver url-segura.js): o fetch não deixa conferir o IP na conexão, então
+// vai pelo http/https do Node. O erro sai no mesmo formato do fetch, para valerem as correções de TLS.
+function primeiraTentativa(url, opts, u) {
+  if (!opts.publico || !/^https?:$/.test(u.protocol) || require('./url-segura')._emTeste()) return fetchBase(url, opts);
+  return requisitarNode(url, opts, {}).catch((e) => {
+    if (e && e.name === 'AbortError') throw e;
+    throw Object.assign(new TypeError('fetch failed'), { cause: e });
+  });
+}
 
 /**
  * Como fetch(), com os dois ajustes acima quando o site precisa. Erros de rede saem com o motivo.
@@ -313,7 +327,7 @@ async function buscarDireto(url, opts, u) {
     try { return await requisitarNode(url, opts, ajuste); } catch (e) { throw explicarNode(e, u.hostname); }
   }
   try {
-    return await fetchBase(url, opts);
+    return await primeiraTentativa(url, opts, u);
   } catch (e) {
     if (e && e.name === 'AbortError') throw e;
     const cod = codigoDe(e);

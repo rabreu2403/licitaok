@@ -1426,3 +1426,20 @@ CREATE TABLE IF NOT EXISTS desempenho_postgres (
   temp_bytes    DOUBLE PRECISION
 );
 CREATE INDEX IF NOT EXISTS desempenho_postgres_em_idx ON desempenho_postgres (em);
+
+-- Revisão de segurança (dez/2026).
+-- Cadastro novo só entra depois de confirmar o e-mail (src/confirmarEmail.js). Quem já existia continua confirmado.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_confirmado BOOLEAN NOT NULL DEFAULT true;
+-- Validade da senha temporária enviada pelo administrador (vazio = sem prazo, contas de antes desta regra).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS senha_temporaria_ate TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS email_confirmacoes (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL,
+  expira_em  TIMESTAMPTZ NOT NULL,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS email_confirmacoes_user_idx ON email_confirmacoes (user_id);
+-- Empresa que enviou o arquivo do edital: só ela vê e remove (os baixados da fonte são públicos e continuam de todos).
+ALTER TABLE licitacao_arquivos ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS licitacao_arquivos_company_idx ON licitacao_arquivos (company_id) WHERE company_id IS NOT NULL;
