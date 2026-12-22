@@ -1,0 +1,18 @@
+<%# Barras no tempo (uma série). dados: [{ em, valor }]; formato(valor) -> texto; limite: linha tracejada (só se couber na escala); rotulo: nome para leitores de tela %>
+<%
+  const L = 480, A = locals.altura || 90, n = dados.length;
+  const maior = Math.max(0, ...dados.map((d) => d.valor || 0));
+  const topo = Math.max(maior, limite && maior >= limite * 0.4 ? limite * 1.05 : 0) || 1;
+  const passo = L / n, vao = Math.min(2, passo * 0.25);
+  const ultimaComDado = dados.some((d) => d.valor != null);
+%>
+<% if (!ultimaComDado) { %><p class="grafico-vazio">Ainda sem medidas neste período.</p><% } else { %>
+<svg class="grafico-tempo" viewBox="0 0 <%= L %> <%= A %>" preserveAspectRatio="none" style="height:<%= A %>px" role="img" aria-label="<%= rotulo %>: máximo <%= formato(maior) %>">
+  <% dados.forEach((d, i) => { const h = d.valor ? Math.max(2, (d.valor / topo) * (A - 2)) : 0; %>
+  <g><title><%= dataHora(d.em) %>: <%= d.valor == null ? 'sem medidas' : formato(d.valor) %></title>
+    <rect class="alvo" x="<%= (i * passo).toFixed(2) %>" y="0" width="<%= passo.toFixed(2) %>" height="<%= A %>"/>
+    <rect class="barra" x="<%= (i * passo + vao / 2).toFixed(2) %>" y="<%= (A - h).toFixed(2) %>" width="<%= (passo - vao).toFixed(2) %>" height="<%= h.toFixed(2) %>"/></g>
+  <% }) %>
+  <% if (limite && topo >= limite) { const y = (A - (limite / topo) * (A - 2)).toFixed(2); %><line class="limite" x1="0" x2="<%= L %>" y1="<%= y %>" y2="<%= y %>"/><% } %>
+</svg>
+<% } %>

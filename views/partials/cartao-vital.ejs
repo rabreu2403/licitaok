@@ -1,0 +1,7 @@
+<%# Cartão de um sinal vital (Plataforma > Desempenho). p: { nome, valor, legenda, sit, dados, formato, limite, linhas } %>
+  <section class="card">
+    <div class="vital-topo"><h3><%= p.nome %></h3><span class="tag <%= SIT[p.sit][0] %>"><%= SIT[p.sit][1] %></span></div>
+    <p class="vital-valor"><%= p.valor %></p><p class="vital-legenda"><%= p.legenda %></p>
+    <%- include('grafico-tempo', { dados: p.dados, formato: p.formato, limite: p.limite, rotulo: p.nome }) %>
+    <dl><% for (const [a, b] of p.linhas) { %><div><dt><%= a %></dt><dd><%= b %></dd></div><% } %></dl>
+  </section>

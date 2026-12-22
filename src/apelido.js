@@ -208,7 +208,7 @@ async function sugerirIA(l) {
   const pedido = assistente.criarMensagem({
     model: MODELO, max_tokens: 60, system: SISTEMA,
     messages: [{ role: 'user', content: `${l.orgao_sigla ? `Sigla já cadastrada: ${l.orgao_sigla}\n` : ''}Órgão: ${l.orgao_nome || '—'}\nUnidade: ${l.unidade_nome || '—'}\nLocal: ${[l.municipio, l.uf].filter(Boolean).join('/') || '—'}\nObjeto: ${String(l.objeto || '').slice(0, 600)}` }],
-  });
+  }, { origem: 'apelido' });
   let tempo;
   const limite = new Promise((resolve) => { tempo = setTimeout(() => resolve(null), TEMPO_IA_MS); });
   try {

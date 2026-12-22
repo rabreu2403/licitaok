@@ -42,7 +42,7 @@ async function pedir(lote) {
   const r = await assistente.criarMensagem({
     model: MODELO, max_tokens: 4000, system: SISTEMA,
     messages: [{ role: 'user', content: `Órgãos (id. nome (cidade/UF)):\n${linhas}` }],
-  });
+  }, { origem: 'siglas' });
   const texto = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
   const m = texto.match(/\[[\s\S]*\]/);
   if (!m) throw new Error('resposta da IA sem JSON');

@@ -167,19 +167,21 @@ let posDeNovo = false;
 async function posProcessar(log) {
   if (posRodando) { posDeNovo = true; return posRodando; }
   const fimTarefa = require('./desempenho').tarefa('pós-coleta (diários, aderência, alertas)');
+  const { medir } = require('./componentes');
+  const etapa = (nome, fn) => medir('pos_coleta', nome, fn);
   posRodando = (async () => {
     const resumo = {};
     do {
       posDeNovo = false;
-      resumo.diarios = await diarios.casarPendentes({ log }).catch((e) => { log(`[diarios] ${e.message}`); return null; });
+      resumo.diarios = await etapa('Ligar avisos dos diários aos editais', () => diarios.casarPendentes({ log })).catch((e) => { log(`[diarios] ${e.message}`); return null; });
       try {
-        resumo.licitantes = await require('./licitante').enriquecer({ log }).catch((e) => { log(`[licitante] ${e.message}`); return null; });
+        resumo.licitantes = await etapa('Classificar órgãos', () => require('./licitante').enriquecer({ log })).catch((e) => { log(`[licitante] ${e.message}`); return null; });
         // Sigla de órgãos novos ou ainda sem sigla, pela IA (até 200 por coleta; sem a chave da IA não faz nada).
-        resumo.siglas = await require('./siglas-ia').preencher({ log }).catch((e) => { log(`[siglas] ${e.message}`); return null; });
-        resumo.aderencias = await aderencia.pontuar({ log });
-        resumo.alertas = await alertas.enviarAlertas({ log });
+        resumo.siglas = await etapa('Siglas dos órgãos', () => require('./siglas-ia').preencher({ log })).catch((e) => { log(`[siglas] ${e.message}`); return null; });
+        resumo.aderencias = await etapa('Calcular as notas', () => aderencia.pontuar({ log }));
+        resumo.alertas = await etapa('Enviar alertas', () => alertas.enviarAlertas({ log }));
         // Filtro por significado (src/semantica.js): vetores dos editais novos e editais parecidos com os acompanhados.
-        resumo.semantica = await require('./semantica').rodar({ log }).catch((e) => { log(`[semantica] ${e.message}`); return null; });
+        resumo.semantica = await etapa('Filtro por significado', () => require('./semantica').rodar({ log })).catch((e) => { log(`[semantica] ${e.message}`); return null; });
       } catch (e) {
         log(`[sync] aderência/alertas falhou: ${e.message}`);
       }

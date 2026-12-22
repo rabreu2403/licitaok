@@ -241,7 +241,7 @@ async function gerar(cnpjId, { log = () => {} } = {}) {
       system: SISTEMA,
       messages: [{ role: 'user', content: [{ type: 'text', text: montarPedido(ctx, textoSite, erroSite) }] }],
       output_config: { effort: assistente.ESFORCO, format: { type: 'json_schema', schema: ESQUEMA } },
-    });
+    }, { origem: 'catalogo' });
   } catch (e) {
     console.error('[catalogo-ia]', e.status || '', e.message);
     return { ok: false, erro: assistente.mensagemDeErro(e) || 'Não consegui falar com a IA agora. Tente de novo em instantes.', erroSite };
@@ -467,7 +467,7 @@ async function lerDocumento(docId) {
       system: SISTEMA_DOC,
       messages: [{ role: 'user', content: [...blocos, { type: 'text', text: pedido }] }],
       output_config: { effort: assistente.ESFORCO, format: { type: 'json_schema', schema: ESQUEMA_DOC } },
-    });
+    }, { origem: 'catalogo_documento' });
     dados = lerJson(resposta);
   } catch (e) {
     const Anthropic = require('@anthropic-ai/sdk');
@@ -648,7 +648,7 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
       system: SISTEMA_REVISAO,
       messages: [{ role: 'user', content: [{ type: 'text', text: linhas.join('\n') }] }],
       output_config: { effort: assistente.ESFORCO, format: { type: 'json_schema', schema: ESQUEMA_REVISAO } },
-    });
+    }, { origem: 'catalogo_revisao' });
     dados = lerJson(resposta);
   } catch (e) {
     const Anthropic = require('@anthropic-ai/sdk');

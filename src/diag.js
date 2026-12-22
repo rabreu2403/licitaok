@@ -256,6 +256,7 @@ router.get('/diag', (req, res) => {
     limites: { tempo_maximo_ms: TEMPO_MAXIMO_MS, linhas_padrao: LIMITE_PADRAO, linhas_maximo: LIMITE_MAXIMO, caracteres_por_valor: TEXTO_MAXIMO },
     rotas: {
       'GET /diag/processo': 'desempenho do servidor: atraso (servidor ocupado), memória, conexões do banco e páginas lentas',
+      'GET /diag/componentes?periodo=24h': 'desempenho por componente (telas, servidor, banco, coleta, IA, envios); periodo = 1h, 24h, 7d ou 30d',
       'GET /diag/tabelas': 'tabelas, linhas estimadas e colunas (visivel=false: escondida)',
       'GET /diag/fontes': 'fontes e as últimas coletas de cada uma',
       'GET /diag/saida-br': 'saída pelo Brasil (VPN/proxy): ligada?, último teste (IP/país) e sites que só abriram por ela; ?testar=1 testa agora',
@@ -273,6 +274,18 @@ router.get('/diag/processo', (req, res) => {
   const t0 = Date.now();
   registrar(req, `${req.method} /diag/processo`, null, null, Date.now() - t0, null);
   res.json(require('./desempenho').situacao());
+});
+
+router.get('/diag/componentes', async (req, res) => {
+  const t0 = Date.now();
+  try {
+    const { grupos, periodo, desde, atencao, vitais, postgres } = await require('./componentes').painel(String(req.query.periodo || '24h'));
+    registrar(req, `${req.method} /diag/componentes`, null, null, Date.now() - t0, null);
+    res.json({ sobre: 'Tempos em ms. p95 = 95% das vezes em até esse tempo.', periodo, medindo_desde: desde, vitais, postgres, atencao: atencao.map((c) => c.id), grupos });
+  } catch (e) {
+    registrar(req, `${req.method} /diag/componentes`, null, null, Date.now() - t0, e.message);
+    res.status(500).json({ erro: e.message });
+  }
 });
 
 router.get('/diag/saida-br', async (req, res) => {

@@ -58,7 +58,8 @@ async function textoDoPdfAqui(buf, { maxPaginas = 1500, prazoMs = 10 * 60 * 1000
 let fila = Promise.resolve();
 
 function lerNaThread(buf, opcoes, separar = null) {
-  return new Promise((resolve, reject) => {
+  const item = buf.byteLength > 20 * 1048576 ? 'PDF acima de 20 MB' : buf.byteLength > 5 * 1048576 ? 'PDF de 5 a 20 MB' : 'PDF até 5 MB';
+  return require('../componentes').medir('pdf', item, () => new Promise((resolve, reject) => {
     // Cópia própria do conteúdo, transferida (sem nova cópia) para a thread.
     const dados = new Uint8Array(buf.byteLength);
     dados.set(buf instanceof Uint8Array ? buf : new Uint8Array(buf));
@@ -80,7 +81,7 @@ function lerNaThread(buf, opcoes, separar = null) {
     w.once('error', (e) => fim(e));
     w.once('exit', (code) => fim(new Error(`leitura do PDF interrompida (código ${code})`)));
     w.postMessage(dados, [dados.buffer]);
-  });
+  }));
 }
 
 /** buf -> texto, lido numa thread separada (ver o comentário no topo). Mesmas opções de textoDoPdfAqui. */
