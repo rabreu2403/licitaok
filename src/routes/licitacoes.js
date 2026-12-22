@@ -287,24 +287,20 @@ router.post('/licitacoes/:id/arquivos/baixar', requireLogin, async (req, res, ne
     if (!(await podeEditarAcomp(req, res, id))) return;
     require('../arquivos-licitacao').guardar(id, { forcar: true }).catch((e) => console.error('[arquivos]', e.message));
     flash(req, 'ok', 'Baixando o Edital e o Termo de Referência do PNCP. Atualize a página em alguns segundos.');
-    const back = req.get('referer');
-    res.redirect(`${back && new URL(back, 'http://x').pathname.startsWith('/') ? new URL(back, 'http://x').pathname : `/licitacoes/${id}`}#documentos-edital`);
+    voltarDocs(req, res, id);
   } catch (e) { next(e); }
 });
 
 // Envio manual (ex.: Termo de Referência das Licitações CAIXA, cujo portal barra robôs). Só para quem acompanha.
 const uploadArq = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: require('../arquivos-licitacao').MAX_ENVIO, files: 1 } });
-const voltarDocs = (req, res, id) => {
-  const back = req.get('referer');
-  const p = back ? new URL(back, 'http://x').pathname : '';
-  res.redirect(`${p.startsWith('/') ? p : `/licitacoes/${id}`}#documentos-edital`);
-};
+// Volta para a tela de onde o pedido saiu: o fluxo manda ?de=fluxo (o navegador não envia o referer).
+const voltarDocs = (req, res, id) => res.redirect(`/${req.query.de === 'fluxo' ? 'processos' : 'licitacoes'}/${id}#documentos-edital`);
 // Confere a permissão antes de receber o arquivo (até 30 MB na memória do servidor).
 async function podeEnviarArquivo(req, res, next) {
   try {
     const id = Number(req.params.id) || 0;
     const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
-    if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para enviar o Termo de Referência.'); return res.redirect(`/licitacoes/${id}`); }
+    if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para enviar documentos.'); return res.redirect(`/licitacoes/${id}`); }
     if (await podeEditarAcomp(req, res, id)) next();
   } catch (e) { next(e); }
 }
@@ -318,7 +314,7 @@ router.post('/licitacoes/:id/arquivos/enviar', requireLogin, podeEnviarArquivo, 
       const r = await require('../arquivos-licitacao').enviar(id, { nome, buf: req.file.buffer, tipo: req.body.tipo, usuarioId: req.user.id, companyId: req.user.company_id })
         .catch((e) => ({ erro: e.message }));
       if (r.erro) flash(req, 'erro', `Arquivo não guardado: ${r.erro}.`);
-      else flash(req, 'ok', `${r.guardados === 1 ? 'Arquivo guardado' : `${r.guardados} PDFs guardados`} na licitação.${r.ignorados.length ? ` Ignorados: ${r.ignorados.join('; ')}.` : ''}`);
+      else flash(req, 'ok', `${r.guardados === 1 ? 'Arquivo guardado' : `${r.guardados} PDFs guardados`} na licitação.${r.ignorados.length ? ` Ignorados: ${r.ignorados.join('; ')}.` : ''} Para a IA considerar, clique em "Gerar de novo" no parecer.`);
       voltarDocs(req, res, id);
     } catch (e) { next(e); }
   });

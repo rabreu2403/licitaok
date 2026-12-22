@@ -125,10 +125,16 @@ const { nomeDoCabecalho } = AL;
 const ehPdf = EA.ehPdf;
 
 const TIPOS_ENVIADOS = ['Edital', 'Termo de Referência'];
-// Arquivos anexados pela empresa na etapa 1 do fluxo (PDF ou ZIP; ex.: o TR quando não está no PNCP).
+// Arquivos da empresa: os enviados em "Documentos do edital" e os anexados na etapa 1 do fluxo (PDF ou ZIP).
+// Os mais novos vêm primeiro: uma versão corrigida vale mais que a anterior.
 async function arquivosEmpresa(companyId, licitacaoId) {
   const { rows } = await db.query(
-    `SELECT nome_arquivo, conteudo, descricao FROM documentos WHERE company_id=$1 AND licitacao_id=$2 AND etapa=1 ORDER BY created_at`,
+    `SELECT nome_arquivo, conteudo, descricao FROM (
+       SELECT nome_arquivo, conteudo, descricao, created_at AS em FROM documentos WHERE company_id=$1 AND licitacao_id=$2 AND etapa=1
+       UNION ALL
+       SELECT titulo, conteudo, CASE tipo WHEN 'edital' THEN 'Edital' WHEN 'tr' THEN 'Termo de Referência' END, criado_em
+         FROM licitacao_arquivos WHERE company_id=$1 AND licitacao_id=$2 AND enviado_por IS NOT NULL AND conteudo IS NOT NULL
+     ) x ORDER BY em DESC`,
     [companyId, licitacaoId]);
   // A descrição "Edital" ou "Termo de Referência" (envio pedido pela Alana) diz o tipo do arquivo.
   return rows.map((d) => ({ titulo: `${d.nome_arquivo} (anexado pela empresa)`, tipoInformado: TIPOS_ENVIADOS.includes(d.descricao) ? d.descricao : null, buf: d.conteudo }));
@@ -260,7 +266,7 @@ async function gerar(companyId, licitacaoId, { leve = false, exigirDocs = false 
   // Baixa de novo e guarda o Edital e o TR (os mesmos arquivos servem à leitura da IA).
   const pncp = await AL.guardar(licitacaoId, { forcar: true });
   const daEmpresa = await arquivosEmpresa(companyId, licitacaoId);
-  const ext = await EA.extrairPdfsFora([...pncp.baixados, ...daEmpresa]);
+  const ext = await EA.extrairPdfsFora([...daEmpresa, ...pncp.baixados]);
   const { lidos: pdfs, fora } = EA.escolher(ext.pdfs, leve ? LEVE : { maxBytes: MAX_BYTES_TOTAL, maxArquivos: MAX_ARQUIVOS });
   const ignorados = [...pncp.ignorados, ...ext.ignorados, ...fora];
   const temEdital = pdfs.some((p) => p.tipo === 'edital');
@@ -286,6 +292,7 @@ async function gerar(companyId, licitacaoId, { leve = false, exigirDocs = false 
       pdfs.length ? `Acima estão ${pdfs.length} arquivo(s), na ordem: ${pdfs.map((p) => `[${EA.TIPOS[p.tipo]}] ${p.titulo}`).join('; ')}.`
         : 'O edital completo não estava disponível para leitura; use apenas os dados abaixo e deixe isso claro em "base" e no veredito.',
       pdfs.length && !temEdital ? 'Nenhum arquivo foi identificado pelo nome como Edital; verifique se algum dos arquivos acima é o edital.' : null,
+      daEmpresa.length ? 'Os arquivos com "(anexado pela empresa)" no nome foram enviados pela equipe porque o da fonte faltava ou estava errado: se houver divergência, siga o enviado pela empresa e avise em "base".' : null,
       temTR ? 'O Termo de Referência veio em arquivo próprio: analise-o em detalhe junto com o Edital.'
         : 'ATENÇÃO: nenhum arquivo de Termo de Referência (ou Projeto Básico) foi encontrado separado. Procure o TR como anexo DENTRO do edital e dos outros arquivos. Se achar, use termo_referencia.situacao = "anexo_do_edital" e diga onde está; se não achar, use "nao_encontrado" e avise no parecer que a análise técnica ficou incompleta.',
       ignorados.length ? `Arquivos que não foram lidos: ${ignorados.join('; ')}.` : null,

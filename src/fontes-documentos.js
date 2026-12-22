@@ -204,7 +204,7 @@ async function localizar(l) {
   return {
     lista: [],
     origem: null,
-    aviso: `Não encontramos os documentos ${onde}${erros.length ? ` (${erros.join('; ')})` : ''}. Abra a página oficial e anexe o Edital e o TR na etapa 1 do fluxo.`,
+    aviso: `Não encontramos os documentos ${onde}${erros.length ? ` (${erros.join('; ')})` : ''}. Abra a página oficial e envie o Edital e o TR em "Enviar arquivo".`,
   };
 }
 

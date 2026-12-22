@@ -24,7 +24,7 @@
     <p><strong><%= c.motivo_veredito %></strong></p>
     <% const tr = c.termo_referencia; %>
     <% if (tr && tr.situacao === 'nao_encontrado') { %>
-      <p class="aviso-tr"><span class="tag danger">Termo de Referência não encontrado</span> <%= tr.observacao %> A análise técnica ficou incompleta: anexe o TR na etapa 1 do fluxo e clique em <strong>Gerar de novo</strong>.</p>
+      <p class="aviso-tr"><span class="tag danger">Termo de Referência não encontrado</span> <%= tr.observacao %> A análise técnica ficou incompleta: envie o TR em "Documentos do edital" (Enviar arquivo) e clique em <strong>Gerar de novo</strong>.</p>
     <% } else if (tr) { %>
       <p><span class="tag ok">Termo de Referência analisado</span> <small class="muted"><%= tr.observacao %></small></p>
     <% } %>

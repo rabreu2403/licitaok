@@ -81,7 +81,7 @@ async function montarPedido(companyId, minutaId) {
   if (m.arquivo && /\.pdf$/i.test(m.arquivo_nome || '')) { content.push(pdf(m.arquivo, `Enviado pela equipe: ${m.arquivo_nome}`)); total += m.arquivo.length; }
   const { rows: arqs } = await db.query(
     `SELECT tipo, titulo, conteudo FROM licitacao_arquivos WHERE licitacao_id = $1 AND conteudo IS NOT NULL AND ${require('./arquivos-licitacao').daEmpresaSql('$2')}
-      ORDER BY CASE WHEN tipo = 'edital' THEN 0 WHEN tipo = 'tr' THEN 1 WHEN titulo ~* 'ata|resultado|julgamento' THEN 2 ELSE 3 END, ordem`, [m.licitacao_id, companyId]);
+      ORDER BY CASE WHEN tipo = 'edital' THEN 0 WHEN tipo = 'tr' THEN 1 WHEN titulo ~* 'ata|resultado|julgamento' THEN 2 ELSE 3 END, (enviado_por IS NULL), ordem`, [m.licitacao_id, companyId]);
   const usados = [];
   for (const a of arqs) {
     if (content.length >= MAX_PDFS || total + a.conteudo.length > MAX_BYTES) continue;
