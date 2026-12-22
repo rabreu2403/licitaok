@@ -24,6 +24,12 @@ function comFonte(fonte, fn) {
 }
 const daFonte = () => (contexto.getStore() || {}).cabecalhos || {};
 
+// Como res.text(), com limite de tamanho (e sem o BOM no começo, como o text() faz).
+async function corpoTexto(res, maxBytes) {
+  if (typeof res.body === 'undefined' || !res.headers || !res.headers.get) return res.text(); // respostas falsas dos testes
+  return new TextDecoder('utf-8').decode(await require('./url-segura').lerCorpo(res, maxBytes));
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function getJson(url, opts) {
@@ -51,13 +57,15 @@ function tempoEsgotado(url, ms) {
   return new Error(`tempo esgotado: ${host} não respondeu em ${Math.round(ms / 1000)} s (timeout)`);
 }
 
-async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*', method = 'GET', body = undefined, headers = {} } = {}) {
+// publico: true = endereço que veio de usuário ou de página de terceiro (só endereços públicos, ver url-segura.js; o erro
+// não repete o conteúdo da resposta). maxBytes: para de baixar ao passar do tamanho.
+async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*', method = 'GET', body = undefined, headers = {}, publico = false, maxBytes = 100 * 1024 * 1024 } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await buscar(url, {
+      const res = await (publico ? require('./url-segura').buscarPublico : buscar)(url, {
         method,
         body,
         headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitaok-sync/1.0)', ...headers, ...daFonte() },
@@ -66,12 +74,12 @@ async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*', me
       if (res.status === 204) return null; // sem conteúdo
       if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
       if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        const err = new Error(`HTTP ${res.status}: ${body.slice(0, 300)}`);
+        const body = await corpoTexto(res, 1024 * 1024).catch(() => '');
+        const err = new Error(publico ? `HTTP ${res.status}` : `HTTP ${res.status}: ${body.slice(0, 300)}`);
         err.fatal = true;
         throw err;
       }
-      return await res.text();
+      return await corpoTexto(res, maxBytes);
     } catch (e) {
       lastErr = e.name === 'AbortError' ? tempoEsgotado(url, timeoutMs) : e;
       if (e.fatal || attempt === retries) break;
@@ -84,16 +92,13 @@ async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*', me
 }
 
 // Baixa um arquivo (PDF, página...) como bytes. Retorna { buf, tipo } (tipo = content-type sem parâmetros).
-async function getBuffer(url, { timeoutMs = 45000, maxBytes = 25 * 1024 * 1024 } = {}) {
+async function getBuffer(url, { timeoutMs = 45000, maxBytes = 25 * 1024 * 1024, publico = false } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await buscar(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)', ...daFonte() }, signal: ctrl.signal, redirect: 'follow' });
+    const res = await (publico ? require('./url-segura').buscarPublico : buscar)(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)', ...daFonte() }, signal: ctrl.signal, redirect: 'follow' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const tam = Number(res.headers.get('content-length') || 0);
-    if (tam > maxBytes) throw new Error(`arquivo maior que ${Math.round(maxBytes / 1048576)} MB`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > maxBytes) throw new Error(`arquivo maior que ${Math.round(maxBytes / 1048576)} MB`);
+    const buf = await require('./url-segura').lerCorpo(res, maxBytes);
     return { buf, tipo: String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() };
   } finally {
     clearTimeout(timer);

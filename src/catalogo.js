@@ -98,7 +98,7 @@ function textoUtil(html) {
 
 async function lerSite(url, log = () => {}) {
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-  const html = await getText(url, { retries: 1, timeoutMs: 20000 });
+  const html = await getText(url, { retries: 1, timeoutMs: 20000, publico: true, maxBytes: 5 * 1024 * 1024 });
   const partes = [textoUtil(html || '')];
   // Visita até 4 páginas internas relevantes (produtos, serviços, sobre...).
   const base = new URL(url);
@@ -106,7 +106,7 @@ async function lerSite(url, log = () => {}) {
     try { return new URL(m[1], base).toString(); } catch { return null; }
   }).filter((u) => u && new URL(u).hostname === base.hostname && LINKS_UTEIS.test(u)))].slice(0, 4);
   for (const l of links) {
-    try { partes.push(textoUtil(await getText(l, { retries: 0, timeoutMs: 15000 }))); } catch (e) { log(`  falhou ${l}: ${e.message}`); }
+    try { partes.push(textoUtil(await getText(l, { retries: 0, timeoutMs: 15000, publico: true, maxBytes: 5 * 1024 * 1024 }))); } catch (e) { log(`  falhou ${l}: ${e.message}`); }
   }
   return partes.join(' ').slice(0, 200000);
 }

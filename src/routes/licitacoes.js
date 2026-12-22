@@ -234,7 +234,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const parecer = await parecerIA.obter(req.user.company_id, id); // sem acompanhar, só existe se a Agente Alana analisou
     const AL = require('../arquivos-licitacao');
     const historicoStatus = fav ? await statusHistorico.listar(req.user.company_id, id) : [];
-    const arquivos = fav ? await AL.listar(id) : [];
+    const arquivos = fav ? await AL.listar(id, req.user.company_id) : [];
     const arqSit = fav ? await AL.situacao(id) : null;
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
@@ -257,7 +257,7 @@ async function podeEditarAcomp(req, res, id, json = false) {
 // ---------- Arquivos do edital guardados (Edital e Termo de Referência) ----------
 router.get('/licitacoes/:id/arquivos/:aid', requireLogin, async (req, res, next) => {
   try {
-    const a = await require('../arquivos-licitacao').conteudo(Number(req.params.id) || 0, Number(req.params.aid) || 0);
+    const a = await require('../arquivos-licitacao').conteudo(Number(req.params.id) || 0, Number(req.params.aid) || 0, req.user.company_id);
     if (!a) return res.status(404).render('erro', { titulo: 'Arquivo não encontrado', mensagem: 'O arquivo não está guardado. Clique em "Baixar de novo" na licitação.' });
     const nome = /\.pdf$/i.test(a.titulo) ? a.titulo : `${a.titulo}.pdf`;
     res.set('Content-Type', 'application/pdf');
@@ -286,17 +286,23 @@ const voltarDocs = (req, res, id) => {
   const p = back ? new URL(back, 'http://x').pathname : '';
   res.redirect(`${p.startsWith('/') ? p : `/licitacoes/${id}`}#documentos-edital`);
 };
-router.post('/licitacoes/:id/arquivos/enviar', requireLogin, (req, res, next) => {
+// Confere a permissão antes de receber o arquivo (até 30 MB na memória do servidor).
+async function podeEnviarArquivo(req, res, next) {
+  try {
+    const id = Number(req.params.id) || 0;
+    const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
+    if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para enviar o Termo de Referência.'); return res.redirect(`/licitacoes/${id}`); }
+    if (await podeEditarAcomp(req, res, id)) next();
+  } catch (e) { next(e); }
+}
+router.post('/licitacoes/:id/arquivos/enviar', requireLogin, podeEnviarArquivo, (req, res, next) => {
   uploadArq.single('arquivo')(req, res, async (err) => {
     const id = Number(req.params.id) || 0;
     try {
-      const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
-      if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para enviar o Termo de Referência.'); return res.redirect(`/licitacoes/${id}`); }
-      if (!(await podeEditarAcomp(req, res, id))) return;
       if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? 'Arquivo maior que 30 MB.' : `Falha no envio: ${err.message}`); return voltarDocs(req, res, id); }
       if (!req.file) { flash(req, 'erro', 'Selecione o arquivo (PDF ou ZIP).'); return voltarDocs(req, res, id); }
       const nome = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
-      const r = await require('../arquivos-licitacao').enviar(id, { nome, buf: req.file.buffer, tipo: req.body.tipo, usuarioId: req.user.id })
+      const r = await require('../arquivos-licitacao').enviar(id, { nome, buf: req.file.buffer, tipo: req.body.tipo, usuarioId: req.user.id, companyId: req.user.company_id })
         .catch((e) => ({ erro: e.message }));
       if (r.erro) flash(req, 'erro', `Arquivo não guardado: ${r.erro}.`);
       else flash(req, 'ok', `${r.guardados === 1 ? 'Arquivo guardado' : `${r.guardados} PDFs guardados`} na licitação.${r.ignorados.length ? ` Ignorados: ${r.ignorados.join('; ')}.` : ''}`);
@@ -310,7 +316,7 @@ router.post('/licitacoes/:id/arquivos/:aid/excluir', requireLogin, async (req, r
     const id = Number(req.params.id) || 0;
     const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
     if (rows.length && !(await podeEditarAcomp(req, res, id))) return;
-    if (rows.length && await require('../arquivos-licitacao').removerEnviado(id, Number(req.params.aid) || 0)) flash(req, 'ok', 'Arquivo removido.');
+    if (rows.length && await require('../arquivos-licitacao').removerEnviado(id, Number(req.params.aid) || 0, req.user.company_id)) flash(req, 'ok', 'Arquivo removido.');
     voltarDocs(req, res, id);
   } catch (e) { next(e); }
 });

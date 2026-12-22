@@ -87,7 +87,7 @@ router.get('/processos/:lid', async (req, res, next) => {
     const equipe = await dadosEquipe(req);
     const parecer = await parecerIA.obter(ci, li);
     const AL = require('../arquivos-licitacao');
-    const [arquivos, arqSit] = [await AL.listar(li), await AL.situacao(li)];
+    const [arquivos, arqSit] = [await AL.listar(li, ci), await AL.situacao(li)];
     // Totais da precificação por cenário.
     const tot = { referencia: 0, custo: 0, bom: 0, minimo: 0 };
     for (const i of itens.rows) {
@@ -339,7 +339,8 @@ router.get('/processos/:lid/itens.csv', async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT * FROM precos_itens WHERE company_id=$1 AND licitacao_id=$2 ORDER BY ordem, id', K(req));
     const br = (v) => (v === null || v === undefined ? '' : String(Number(v).toFixed(2)).replace('.', ','));
-    const esc = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+    // Texto que começa com = + - @ vira fórmula no Excel: o apóstrofo na frente faz ficar só texto.
+    const esc = (s) => `"${String(s ?? '').replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
     const linhas = [['Item', 'Descrição', 'Unidade', 'Quantidade', 'Valor referência', 'Custo', 'Cenário bom', 'Cenário mínimo / sem arrependimento', 'Observação'].join(';')];
     for (const r of rows) {
       linhas.push([esc(r.numero), esc(r.descricao), esc(r.unidade), br(r.quantidade), br(r.valor_referencia), br(r.custo),

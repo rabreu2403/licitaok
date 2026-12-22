@@ -111,13 +111,20 @@ router.post('/time/alana/parecer/:lid/parecer', async (req, res, next) => {
 });
 
 // Envio do Edital/TR que a Alana não conseguiu baixar. Com o arquivo, ela escreve o parecer na hora.
-router.post('/time/alana/parecer/:lid/documentos', (req, res, next) => {
+// A permissão é conferida antes de receber o arquivo.
+const soRevisor = async (req, res, next) => {
+  try {
+    if (await podeRevisar(req)) return next();
+    flash(req, 'erro', 'Somente a pessoa parceira da Alana ou o administrador.');
+    res.redirect(`/time/alana/parecer/${Number(req.params.lid) || 0}`);
+  } catch (e) { next(e); }
+};
+router.post('/time/alana/parecer/:lid/documentos', soRevisor, (req, res, next) => {
   uploadDoc.single('arquivo')(req, res, async (err) => {
     const lid = Number(req.params.lid) || 0;
     const volta = `/time/alana/parecer/${lid}`;
     if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${MAX_DOC_MB} MB.` : `Falha no envio: ${err.message}`); return res.redirect(volta); }
     try {
-      if (!(await podeRevisar(req))) { flash(req, 'erro', 'Somente a pessoa parceira da Alana ou o administrador.'); return res.redirect(volta); }
       const p = await parecerIA.obter(req.user.company_id, lid);
       if (!p || p.origem !== 'alana') return res.status(404).render('erro', { titulo: 'Parecer não encontrado', mensagem: 'A Agente Alana ainda não analisou este edital.' });
       if (!req.file) { flash(req, 'erro', 'Selecione o arquivo.'); return res.redirect(volta); }

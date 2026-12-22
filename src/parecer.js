@@ -260,7 +260,7 @@ async function gerar(companyId, licitacaoId, { leve = false, exigirDocs = false 
   // Baixa de novo e guarda o Edital e o TR (os mesmos arquivos servem à leitura da IA).
   const pncp = await AL.guardar(licitacaoId, { forcar: true });
   const daEmpresa = await arquivosEmpresa(companyId, licitacaoId);
-  const ext = EA.extrairPdfs([...pncp.baixados, ...daEmpresa]);
+  const ext = await EA.extrairPdfsFora([...pncp.baixados, ...daEmpresa]);
   const { lidos: pdfs, fora } = EA.escolher(ext.pdfs, leve ? LEVE : { maxBytes: MAX_BYTES_TOTAL, maxArquivos: MAX_ARQUIVOS });
   const ignorados = [...pncp.ignorados, ...ext.ignorados, ...fora];
   const temEdital = pdfs.some((p) => p.tipo === 'edital');

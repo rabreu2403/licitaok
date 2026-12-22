@@ -6,7 +6,8 @@
  *  - O Edital e o Termo de Referência (PDF, inclusive os que vêm dentro de ZIP) ficam guardados
  *    (bytea), para abrir no app mesmo se o PNCP estiver fora do ar ou o órgão trocar o arquivo.
  *  - Dos demais arquivos (anexos, esclarecimentos, impugnações, respostas) guardamos só o link.
- *  - Os arquivos são da licitação (dados públicos), compartilhados entre as empresas que a acompanham.
+ *  - Os baixados da fonte são da licitação (dados públicos), compartilhados entre as empresas que a acompanham.
+ *  - Os enviados por alguém (enviar) são só da empresa de quem enviou (company_id).
  */
 const db = require('./db');
 const EA = require('./edital-arquivos');
@@ -36,12 +37,9 @@ async function baixar(url, { timeoutMs = 90_000, maxBytes = MAX_POR_ARQUIVO } = 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await require('./sources/rede').buscar(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
+    const res = await require('./sources/url-segura').buscarPublico(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const tam = Number(res.headers.get('content-length') || 0);
-    if (tam && tam > maxBytes) throw new Error('arquivo grande demais');
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > maxBytes) throw new Error('arquivo grande demais');
+    const buf = await require('./sources/url-segura').lerCorpo(res, maxBytes);
     return { buf, tipo: res.headers.get('content-type') || '', nome: nomeDoCabecalho(res.headers.get('content-disposition')) };
   } finally {
     clearTimeout(timer);
@@ -134,7 +132,7 @@ async function executar(licitacaoId, forcar) {
   const linhas = [];
   const comConteudo = new Set();
   for (const b of baixados) {
-    const { pdfs } = EA.extrairPdfs([b]);
+    const { pdfs } = await EA.extrairPdfsFora([b]);
     for (const p of pdfs) {
       if (p.tipo === 'anexo') continue;
       linhas.push({ tipo: p.tipo, titulo: p.titulo, url: b.url, conteudo: p.buf });
@@ -159,12 +157,15 @@ async function executar(licitacaoId, forcar) {
   return { baixados, ignorados };
 }
 
+// O que a empresa pode ver: os baixados da fonte (públicos) e os enviados por ela.
+const daEmpresaSql = (param) => `(enviado_por IS NULL OR company_id = ${param})`;
+
 // Lista para a tela (sem o conteúdo), na ordem Edital, TR, perguntas e respostas, anexos.
-async function listar(licitacaoId) {
+async function listar(licitacaoId, companyId) {
   const { rows } = await db.query(
     `SELECT id, tipo, titulo, url_origem, tamanho, (conteudo IS NOT NULL) AS guardado, criado_em, (enviado_por IS NOT NULL) AS enviado
-       FROM licitacao_arquivos WHERE licitacao_id=$1
-      ORDER BY CASE tipo WHEN 'edital' THEN 0 WHEN 'tr' THEN 1 WHEN 'qa' THEN 2 ELSE 3 END, ordem`, [licitacaoId]);
+       FROM licitacao_arquivos WHERE licitacao_id=$1 AND ${daEmpresaSql('$2')}
+      ORDER BY CASE tipo WHEN 'edital' THEN 0 WHEN 'tr' THEN 1 WHEN 'qa' THEN 2 ELSE 3 END, ordem`, [licitacaoId, companyId]);
   return rows;
 }
 
@@ -186,14 +187,14 @@ async function situacao(licitacaoId) {
 const MAX_ENVIO = 30 * 1024 * 1024;
 /**
  * Arquivo enviado pelo usuário (ex.: o Termo de Referência baixado no portal Licitações CAIXA). Aceita PDF, ou ZIP
- * com PDFs. Fica guardado na licitação (vale para todas as empresas que a acompanham, como os baixados), e o
- * "Baixar de novo" não apaga. tipo: 'tr' | 'edital' | 'anexo'. Devolve { guardados, ignorados }.
+ * com PDFs. Fica guardado na licitação, só para a empresa de quem enviou, e o "Baixar de novo" não apaga. tipo: 'tr' | 'edital' | 'anexo'. Devolve { guardados, ignorados }.
  */
-async function enviar(licitacaoId, { nome, buf, tipo, usuarioId }) {
+async function enviar(licitacaoId, { nome, buf, tipo, usuarioId, companyId }) {
+  if (!companyId) throw new Error('empresa não informada');
   const t = ['tr', 'edital', 'anexo'].includes(tipo) ? tipo : 'tr';
   if (!buf || !buf.length) throw new Error('arquivo vazio');
   if (buf.length > MAX_ENVIO) throw new Error(`arquivo maior que ${MAX_ENVIO / 1048576} MB`);
-  const { pdfs, ignorados } = EA.extrairPdfs([{ titulo: nome || 'arquivo.pdf', tipoInformado: null, buf }]);
+  const { pdfs, ignorados } = await EA.extrairPdfsFora([{ titulo: nome || 'arquivo.pdf', tipoInformado: null, buf }]);
   if (!pdfs.length) throw new Error(ignorados[0] ? `não foi possível ler: ${ignorados[0]}` : 'envie um PDF (ou um ZIP com PDFs)');
   const { rows: [{ ordem }] } = await db.query('SELECT coalesce(max(ordem), 0) + 1 AS ordem FROM licitacao_arquivos WHERE licitacao_id=$1', [licitacaoId]);
   await db.tx(async (c) => {
@@ -201,22 +202,22 @@ async function enviar(licitacaoId, { nome, buf, tipo, usuarioId }) {
       // Num ZIP, o TR é o que foi escolhido; os outros PDFs ficam como anexo, salvo se o nome disser que é o TR/edital.
       const tp = pdfs.length === 1 ? t : (p.tipo === 'anexo' ? 'anexo' : p.tipo);
       await c.query(
-        `INSERT INTO licitacao_arquivos (licitacao_id, tipo, titulo, url_origem, tamanho, conteudo, ordem, enviado_por)
-         VALUES ($1,$2,$3,NULL,$4,$5,$6,$7)`,
-        [licitacaoId, tp, String(p.titulo).slice(0, 500), p.buf.length, p.buf, ordem + i, usuarioId || 0]);
+        `INSERT INTO licitacao_arquivos (licitacao_id, tipo, titulo, url_origem, tamanho, conteudo, ordem, enviado_por, company_id)
+         VALUES ($1,$2,$3,NULL,$4,$5,$6,$7,$8)`,
+        [licitacaoId, tp, String(p.titulo).slice(0, 500), p.buf.length, p.buf, ordem + i, usuarioId || 0, companyId]);
     }
   });
   return { guardados: pdfs.length, ignorados };
 }
 
-async function removerEnviado(licitacaoId, arquivoId) {
-  const { rowCount } = await db.query('DELETE FROM licitacao_arquivos WHERE id=$1 AND licitacao_id=$2 AND enviado_por IS NOT NULL', [arquivoId, licitacaoId]);
+async function removerEnviado(licitacaoId, arquivoId, companyId) {
+  const { rowCount } = await db.query('DELETE FROM licitacao_arquivos WHERE id=$1 AND licitacao_id=$2 AND enviado_por IS NOT NULL AND company_id=$3', [arquivoId, licitacaoId, companyId]);
   return rowCount > 0;
 }
 
-async function conteudo(licitacaoId, arquivoId) {
-  const { rows: [a] } = await db.query('SELECT titulo, conteudo FROM licitacao_arquivos WHERE id=$1 AND licitacao_id=$2 AND conteudo IS NOT NULL', [arquivoId, licitacaoId]);
+async function conteudo(licitacaoId, arquivoId, companyId) {
+  const { rows: [a] } = await db.query(`SELECT titulo, conteudo FROM licitacao_arquivos WHERE id=$1 AND licitacao_id=$2 AND conteudo IS NOT NULL AND ${daEmpresaSql('$3')}`, [arquivoId, licitacaoId, companyId]);
   return a || null;
 }
 
-module.exports = { TIPOS, tipoDoArquivo, nomeDoCabecalho, guardar, listar, situacao, conteudo, enviar, removerEnviado, MAX_ENVIO };
+module.exports = { TIPOS, tipoDoArquivo, nomeDoCabecalho, guardar, listar, situacao, conteudo, enviar, removerEnviado, daEmpresaSql, MAX_ENVIO };

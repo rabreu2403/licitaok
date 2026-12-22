@@ -66,8 +66,8 @@ async function montarPedido(companyId, licitacaoId, pedidoAjuste) {
       WHERE l.id = $2`, [companyId, licitacaoId]);
   if (!l) throw Object.assign(new Error('não acompanhado'), { publico: 'O Precificador trabalha só em editais acompanhados.' });
   const { rows: arqs } = await db.query(
-    `SELECT tipo, titulo, conteudo FROM licitacao_arquivos WHERE licitacao_id = $1 AND conteudo IS NOT NULL
-      ORDER BY CASE WHEN titulo ~* 'proposta|planilha|custo|pre[cç]o' THEN 0 WHEN tipo = 'tr' THEN 1 WHEN tipo = 'edital' THEN 2 ELSE 3 END, ordem`, [licitacaoId]);
+    `SELECT tipo, titulo, conteudo FROM licitacao_arquivos WHERE licitacao_id = $1 AND conteudo IS NOT NULL AND ${require('./arquivos-licitacao').daEmpresaSql('$2')}
+      ORDER BY CASE WHEN titulo ~* 'proposta|planilha|custo|pre[cç]o' THEN 0 WHEN tipo = 'tr' THEN 1 WHEN tipo = 'edital' THEN 2 ELSE 3 END, ordem`, [licitacaoId, companyId]);
   const content = []; let total = 0;
   for (const a of arqs) {
     if (content.length >= MAX_PDFS || total + a.conteudo.length > MAX_BYTES) continue;

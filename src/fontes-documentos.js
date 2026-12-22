@@ -114,7 +114,7 @@ function enderecosNoTexto(texto) {
 }
 
 async function lerPagina(url) {
-  const html = await getText(url, { retries: 1, timeoutMs: 30_000, accept: 'text/html,*/*' });
+  const html = await getText(url, { retries: 1, timeoutMs: 30_000, accept: 'text/html,*/*', publico: true });
   return html || '';
 }
 

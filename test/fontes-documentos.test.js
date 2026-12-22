@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+require('../src/sources/url-segura')._permitirInternos(true); // estes testes trocam o fetch por um falso
 const FD = require('../src/fontes-documentos');
 
 // fetch falso: responde por URL.

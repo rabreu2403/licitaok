@@ -5,6 +5,8 @@
  * sempre com o Edital e o Termo de Referência primeiro.
  */
 const zlib = require('zlib');
+const path = require('path');
+const { Worker } = require('worker_threads');
 
 const TIPOS = { edital: 'Edital', tr: 'Termo de Referência', anexo: 'Anexo' };
 
@@ -107,6 +109,24 @@ function extrairPdfs(arquivos) {
   return { pdfs, ignorados };
 }
 
+/**
+ * O mesmo que extrairPdfs, mas com os ZIPs abertos numa thread separada: descompactar dezenas de MB no processo
+ * do site deixava todas as pessoas esperando. Sem ZIP não há o que descompactar, e a resposta sai na hora.
+ */
+function extrairPdfsFora(arquivos) {
+  if (!arquivos.some((a) => ehZip(a.buf))) return Promise.resolve(extrairPdfs(arquivos));
+  return new Promise((resolve, reject) => {
+    const w = new Worker(path.join(__dirname, 'edital-zip-worker.js'), {
+      workerData: arquivos.map(({ titulo, tipoInformado, tipoId, buf }) => ({ titulo, tipoInformado, tipoId, buf })),
+      resourceLimits: { maxOldGenerationSizeMb: 256 },
+    });
+    const limite = setTimeout(() => { w.terminate(); reject(new Error('a abertura do ZIP passou do tempo limite')); }, 60_000);
+    w.once('message', (r) => { clearTimeout(limite); resolve({ ignorados: r.ignorados, pdfs: r.pdfs.map((p) => ({ ...p, buf: Buffer.from(p.buf.buffer) })) }); });
+    w.once('error', (e) => { clearTimeout(limite); reject(e); });
+    w.once('exit', (c) => { clearTimeout(limite); reject(new Error(`abertura do ZIP interrompida (código ${c})`)); });
+  });
+}
+
 const PRIORIDADE = { edital: 0, tr: 1, anexo: 2 };
 
 /**
@@ -132,4 +152,4 @@ function escolher(pdfs, { maxBytes, maxArquivos }) {
   return { lidos: lidos.map(({ i, ...p }) => p), fora };
 }
 
-module.exports = { TIPOS, classificar, ehPdf, ehZip, abrirZip, extrairPdfs, escolher };
+module.exports = { TIPOS, classificar, ehPdf, ehZip, abrirZip, extrairPdfs, extrairPdfsFora, escolher };

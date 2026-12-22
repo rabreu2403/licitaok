@@ -4,11 +4,18 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const config = require('../config');
 const { requireLogin, flash, loginLimiter } = require('../middleware');
+const rs = require('../resetSenha');
+const CE = require('../confirmarEmail');
 const perfil = require('../perfil');
 
 const router = express.Router();
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
-const safeNext = (n) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') ? n : '/licitacoes');
+// Só caminhos do próprio site. "/\\site" conta como outro site: o navegador lê a barra invertida como "//".
+const safeNext = (n) => (typeof n === 'string' && /^\/(?![\/\\])/.test(n) && !/[\u0000-\u001f]/.test(n) ? n : '/licitacoes');
+
+const HASH_FALSO = bcrypt.hashSync(require('crypto').randomBytes(16).toString('hex'), 10);
+const cadastrosIp = rs.limitador(5, 60 * 60_000);      // 5 cadastros por hora por IP
+const confirmacoes = rs.limitador(3, 60 * 60_000);     // 3 reenvios de confirmação por hora por usuário
 
 router.get('/', (req, res) => (req.user ? res.redirect('/licitacoes') : res.render('home')));
 
@@ -22,11 +29,20 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     const { rows } = await db.query('SELECT * FROM users WHERE lower(email) = $1', [email]);
     const u = rows[0];
-    const ok = u && (await bcrypt.compare(String(req.body.senha || ''), u.password_hash));
+    // Sem usuário, compara com um hash qualquer: o tempo de resposta não conta se o e-mail existe.
+    const ok = (await bcrypt.compare(String(req.body.senha || ''), u ? u.password_hash : HASH_FALSO)) && !!u;
     if (!ok) return res.status(401).render('login', { erro: 'E-mail ou senha inválidos.', email, next: req.body.next || '' });
     if (!u.active) return res.status(403).render('login', { erro: 'Usuário desativado. Fale com o administrador da sua empresa.', email, next: '' });
+    if (u.must_change_password && u.senha_temporaria_ate && new Date(u.senha_temporaria_ate) < new Date()) {
+      return res.status(403).render('login', { erro: 'A senha temporária venceu. Use "Esqueci minha senha" para criar a sua, ou peça outra ao administrador da empresa.', email, next: '' });
+    }
+    if (CE.exigir(u)) {
+      const env = confirmacoes(u.id) ? await CE.enviar(u) : { ok: true }; // acima do limite, valem os links já enviados
+      return res.status(403).render('confirmar-email', { para: u.email, token: null, falhou: !env.ok });
+    }
     req.resetLoginLimiter();
-    const isPlat = config.platformAdmins.includes(email);
+    // Administrador da plataforma: só com o e-mail confirmado (senão bastava se cadastrar com o endereço de outra pessoa).
+    const isPlat = u.email_confirmado && config.platformAdmins.includes(email);
     await db.query('UPDATE users SET last_login_at = now(), is_platform_admin = (is_platform_admin OR $2) WHERE id = $1', [u.id, isPlat]);
     req.session.regenerate((err) => {
       if (err) return next(err);
@@ -37,6 +53,19 @@ router.post('/login', loginLimiter, async (req, res, next) => {
 });
 
 router.post('/logout', (req, res) => req.session.destroy(() => res.redirect('/login')));
+
+// O link abre uma página com o botão: programas de e-mail abrem links sozinhos e confirmariam sem a pessoa.
+router.get('/confirmar-email', (req, res) => {
+  res.set('Cache-Control', 'no-store').render('confirmar-email', { para: null, token: String(req.query.t || ''), falhou: false });
+});
+router.post('/confirmar-email', async (req, res, next) => {
+  try {
+    const ok = await CE.confirmar(req.body.t);
+    if (ok) flash(req, 'ok', 'E-mail confirmado. Entre com o seu e-mail e senha.');
+    else flash(req, 'erro', 'Este link é inválido ou venceu. Entre com o seu e-mail e senha para receber outro.');
+    res.redirect(ok ? `/login?next=${encodeURIComponent(require('../assistente').configurado() ? '/empresa/assistente' : '/empresa/perfil')}` : '/login');
+  } catch (e) { next(e); }
+});
 
 router.get('/cadastro', (req, res) => {
   if (!config.allowSignup) return res.status(403).render('erro', { titulo: 'Cadastro fechado', mensagem: 'Novos cadastros de empresas estão desativados. Fale com o administrador da plataforma.' });
@@ -62,11 +91,13 @@ router.post('/cadastro', async (req, res, next) => {
   if (!erro && !cnpjs.length) erro = 'Informe pelo menos um CNPJ que participará das licitações.';
   else if (!erro && invalidos.length) erro = `CNPJ inválido: ${invalidos.map(perfil.formatarCnpj).join(', ')}`;
   else if (!emailOk(v.email)) erro = 'E-mail inválido.';
-  else if (senha.length < 8) erro = 'A senha deve ter pelo menos 8 caracteres.';
+  else if (rs.erroSenha(senha, v.email)) erro = rs.erroSenha(senha, v.email);
   else if (senha !== req.body.senha2) erro = 'As senhas não conferem.';
   if (erro) return res.status(400).render('cadastro', { erro, v });
+  if (!cadastrosIp(req.ip)) return res.status(429).render('cadastro', { erro: 'Muitos cadastros deste computador. Tente de novo em uma hora.', v });
   try {
-    const hash = await bcrypt.hash(senha, 10);
+    const hash = await bcrypt.hash(senha, rs.BCRYPT_CUSTO);
+    let confirmado = false;
     const userId = await db.tx(async (c) => {
       const { rows: [{ n }] } = await c.query('SELECT count(*)::int AS n FROM users');
       const { rows: [comp] } = await c.query(
@@ -75,10 +106,12 @@ router.post('/cadastro', async (req, res, next) => {
         [v.empresa, perfil.parsePalavras(v.produtos), v.licitante.classificacoes, v.licitante.esferas, v.licitante.administracoes, v.licitante.modalidades]);
       for (const cnpj of cnpjs) await c.query('INSERT INTO empresa_cnpjs (company_id, cnpj) VALUES ($1, $2)', [comp.id, cnpj]);
       // O primeiro usuário da instalação também vira administrador da plataforma.
-      const plat = n === 0 || config.platformAdmins.includes(v.email);
+      // Os de PLATFORM_ADMIN_EMAILS só viram administradores ao entrar com o e-mail confirmado (POST /login).
+      const plat = n === 0;
+      confirmado = plat; // instalação nova: o dono entra direto, antes de configurar o e-mail
       const { rows: [u] } = await c.query(
-        `INSERT INTO users (company_id, name, email, password_hash, role, is_platform_admin)
-         VALUES ($1, $2, $3, $4, 'admin', $5) RETURNING id`,
+        `INSERT INTO users (company_id, name, email, password_hash, role, is_platform_admin, email_confirmado)
+         VALUES ($1, $2, $3, $4, 'admin', $5, $5) RETURNING id`,
         [comp.id, v.nome, v.email, hash, plat],
       );
       // O administrador começa habilitado em todos os CNPJs informados no cadastro (ajustável em Minha conta).
@@ -89,6 +122,10 @@ router.post('/cadastro', async (req, res, next) => {
       perfil.adicionarCnpjs(r.companyId, cnpjs).catch((e) => console.error('[perfil]', e.message));
       return r.userId;
     });
+    if (CE.exigir({ role: 'admin', email_confirmado: confirmado })) {
+      const env = await CE.enviar({ id: userId, name: v.nome, email: v.email });
+      return res.render('confirmar-email', { para: v.email, token: null, falhou: !env.ok });
+    }
     req.session.regenerate((err) => {
       if (err) return next(err);
       req.session.userId = userId;
@@ -156,11 +193,12 @@ router.post('/conta/senha', requireLogin, async (req, res, next) => {
     const nova = String(req.body.nova || '');
     let erro = null;
     if (!(await bcrypt.compare(String(req.body.atual || ''), u.password_hash))) erro = 'Senha atual incorreta.';
-    else if (nova.length < 8) erro = 'A nova senha deve ter pelo menos 8 caracteres.';
+    else if (rs.erroSenha(nova, req.user.email)) erro = rs.erroSenha(nova, req.user.email);
     else if (nova !== req.body.nova2) erro = 'As senhas não conferem.';
     if (erro) return renderConta(req, res, erro, 400);
-    await db.query('UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1', [req.user.id, await bcrypt.hash(nova, 10)]);
-    flash(req, 'ok', 'Senha alterada.');
+    await db.query('UPDATE users SET password_hash = $2, must_change_password = false, senha_temporaria_ate = NULL WHERE id = $1', [req.user.id, await bcrypt.hash(nova, rs.BCRYPT_CUSTO)]);
+    await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1 AND sid <> $2", [req.user.id, req.sessionID]);
+    flash(req, 'ok', 'Senha alterada. As sessões abertas em outros aparelhos foram encerradas.');
     res.redirect('/licitacoes');
   } catch (e) { next(e); }
 });
