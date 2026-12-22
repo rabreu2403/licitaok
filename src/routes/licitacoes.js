@@ -128,11 +128,9 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     // Duas abas sobre o mesmo resultado: "A avaliar" (ainda não acompanhados) e "Em análise" (já em acompanhamento).
     const lista = req.query.lista === 'analise' ? 'analise' : 'avaliar';
     const { where, values, ci, ACOMP_MEU } = consultaAbas(p, req.user);
-    const cont = await contarAbas(where, values, ci, ACOMP_MEU, req.user.company_id);
-    const total = cont[lista];
-    // A tela padrão é exatamente a contagem do menu (número ao lado de "Licitações"): aproveita para atualizar o cache.
-    if (!Object.keys(req.query).length) novas.guardar(req.user.company_id, perfilOk ? cont.avaliar : 0);
-    const { rows } = await db.query(
+    const [cont, { rows }, { rows: [{ t: ultimaSync }] }, { rows: [emp] }, fontes] = await Promise.all([
+      contarAbas(where, values, ci, ACOMP_MEU, req.user.company_id),
+      db.query(
       `SELECT * FROM (
          SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.situacao, l.republicada_por, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
@@ -147,10 +145,14 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
          ORDER BY ${ordemComAcompanhados(ordem)}
          LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`,
       values,
-    );
-    const ultimaSync = (await db.query("SELECT max(finished_at) AS t FROM sync_runs WHERE status='ok'")).rows[0].t;
-    const { rows: [emp] } = await db.query(
-      'SELECT ufs_interesse, licitante_esferas, licitante_classificacoes, licitante_administracoes, licitante_modalidades FROM companies WHERE id=$1', [req.user.company_id]);
+    ),
+      db.query("SELECT max(finished_at) AS t FROM sync_runs WHERE status='ok'"),
+      db.query('SELECT ufs_interesse, licitante_esferas, licitante_classificacoes, licitante_administracoes, licitante_modalidades FROM companies WHERE id=$1', [req.user.company_id]),
+      listaFontes(),
+    ]);
+    const total = cont[lista];
+    // A tela padrão é exatamente a contagem do menu (número ao lado de "Licitações"): aproveita para atualizar o cache.
+    if (!Object.keys(req.query).length) novas.guardar(req.user.company_id, perfilOk ? cont.avaliar : 0);
     // Os filtros mostram só as opções marcadas no perfil da empresa (perfil vazio = todas as opções).
     const doPerfil = {
       uf: emp?.ufs_interesse || [], modalidade: emp?.licitante_modalidades || [], esfera: emp?.licitante_esferas || [],
@@ -166,7 +168,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     res.render('licitacoes', {
       limitar,
       itens: rows, total, contagem: cont, lista, pagina, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), p: { ...p, ordem },
-      qs: (extra) => toQuery({ ...p, ordem, lista: lista === 'analise' ? 'analise' : '' }, extra), MODALIDADES, LISTA_MODALIDADES, UFS, fontes: await listaFontes(), ultimaSync, temPerfil: perfilOk, STATUS,
+      qs: (extra) => toQuery({ ...p, ordem, lista: lista === 'analise' ? 'analise' : '' }, extra), MODALIDADES, LISTA_MODALIDADES, UFS, fontes, ultimaSync, temPerfil: perfilOk, STATUS,
     });
   } catch (e) { next(e); }
 });
@@ -179,13 +181,35 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     if (!l) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
     if (!l.plataforma) l.plataforma = plataformas.detectar(l); // licitações gravadas antes da coluna existir
     l.modalidade = rotuloModalidade(l); // "Dispensa Eletrônica" no lugar de "Dispensa" (src/sources/modalidades.js)
-    l.diarios = await require('../diarios').daLicitacao(id); // avisos do mesmo edital nos Diários Oficiais
-    // Editais mais antigos que este substitui (republicação: mesmo órgão, processo e objeto; src/situacao-edital.js).
-    const { rows: substituidos } = await db.query('SELECT id, numero FROM licitacoes WHERE republicada_por = $1 ORDER BY data_publicacao', [id]);
-    let { rows: [fav] } = await db.query(
+    const parecerIA = require('../parecer');
+    // Consultas que não dependem uma da outra, todas ao mesmo tempo (em fila, a tela esperava a soma delas).
+    const [diariosDoEdital, { rows: substituidos }, favs, meusCnpjs, { rows: notas }, semantica, fontes, { rows: [org] }, parecer] = await Promise.all([
+      require('../diarios').daLicitacao(id), // avisos do mesmo edital nos Diários Oficiais
+      // Editais mais antigos que este substitui (republicação: mesmo órgão, processo e objeto; src/situacao-edital.js).
+      db.query('SELECT id, numero FROM licitacoes WHERE republicada_por = $1 ORDER BY data_publicacao', [id]),
+      db.query(
       `SELECT f.*, u.name AS autor, e.cnpj AS cnpj_numero, e.razao_social AS cnpj_razao
          FROM favoritos f LEFT JOIN users u ON u.id = f.created_by LEFT JOIN empresa_cnpjs e ON e.id = f.cnpj_id
-        WHERE f.company_id=$1 AND f.licitacao_id=$2`, [req.user.company_id, id]);
+        WHERE f.company_id=$1 AND f.licitacao_id=$2`, [req.user.company_id, id]),
+      // CNPJs em que o usuário edita: só por eles pode acompanhar (ou trocar o CNPJ do acompanhamento).
+      usuarioCnpjs.habilitados(req.user.company_id, req.user.id, undefined, { editar: true }),
+      // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).
+      db.query(
+      `SELECT e.id, e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
+              coalesce(a.especiais, '{}') AS especiais, coalesce(a.verificar, false) AS verificar, i.criado_em AS irrelevante_em,
+              i.excluir AS irrelevante_excluir, i.comentario AS irrelevante_comentario, iu.name AS irrelevante_autor
+         FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
+         LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
+         LEFT JOIN users iu ON iu.id = i.user_id
+        WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]),
+      // Filtro por significado (src/semantica.js): sinal à parte, não muda a nota.
+      require('../semantica').explicar(req.user.company_id, id).catch(() => new Map()),
+      listaFontes(),
+      db.query('SELECT * FROM orgaos WHERE cnpj = $1', [l.orgao_cnpj || '']),
+      parecerIA.obter(req.user.company_id, id), // sem acompanhar, só existe se a Agente Alana analisou
+    ]);
+    l.diarios = diariosDoEdital;
+    let [fav] = favs.rows;
     // Acompanhamento de um CNPJ em que o usuário não está habilitado: ele não vê os dados do acompanhamento
     // (só a licitação); "só vê": tudo aparece, mas sem editar.
     const acessoFav = fav ? await usuarioCnpjs.acesso(req.user, fav.cnpj_id) : null;
@@ -196,17 +220,6 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
       favOculto = { empresa: fav.cnpj_razao || perfil.formatarCnpj(fav.cnpj_numero), gestor: g ? g.name : null };
       fav = null;
     }
-    // CNPJs em que o usuário edita: só por eles pode acompanhar (ou trocar o CNPJ do acompanhamento).
-    const meusCnpjs = await usuarioCnpjs.habilitados(req.user.company_id, req.user.id, undefined, { editar: true });
-    // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).
-    const { rows: notas } = await db.query(
-      `SELECT e.id, e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
-              coalesce(a.especiais, '{}') AS especiais, coalesce(a.verificar, false) AS verificar, i.criado_em AS irrelevante_em,
-              i.excluir AS irrelevante_excluir, i.comentario AS irrelevante_comentario, iu.name AS irrelevante_autor
-         FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
-         LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
-         LEFT JOIN users iu ON iu.id = i.user_id
-        WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
     // A nota e o "por que esta nota" vêm do mesmo cálculo, feito agora com o perfil atual. Se a nota
     // gravada estiver diferente (antiga, ou o edital ficou fora do cálculo em lote), ela é corrigida.
     // CNPJs que marcaram o edital como "sem relevância" mantêm a nota gravada.
@@ -220,22 +233,16 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
       Object.assign(n, { nota: r.nota, termos: r.termos || [], motivo: r.motivo, especiais: r.especiais || [], verificar: !!r.verificar });
     }
     notas.sort((a, b) => b.nota - a.nota || a.id - b.id);
-    // Filtro por significado (src/semantica.js): sinal à parte, não muda a nota.
-    const semantica = await require('../semantica').explicar(req.user.company_id, id).catch(() => new Map());
     for (const n of notas) n.semantica = semantica.get(n.id) || null;
-    const nomes = Object.fromEntries((await listaFontes()).map((f) => [f.slug, f.nome]));
+    const nomes = Object.fromEntries(fontes.map((f) => [f.slug, f.nome]));
     l.fontes = (l.fontes || []).filter((f) => nomes[f]); // sem etiqueta de Diário Oficial (aparecem à parte em l.diarios)
-    const { rows: [org] } = await db.query('SELECT * FROM orgaos WHERE cnpj = $1', [l.orgao_cnpj || '']);
     const orgao = org ? { ...org, esfera: org.esfera || l.esfera } : null;
     // Sugere o CNPJ habilitado com a maior nota de aderência.
     const notaDe = new Map(notas.map((n) => [n.id, n.nota]));
     const sugerido = [...meusCnpjs].sort((a, b) => (notaDe.get(b.id) || 1) - (notaDe.get(a.id) || 1))[0];
-    const parecerIA = require('../parecer');
-    const parecer = await parecerIA.obter(req.user.company_id, id); // sem acompanhar, só existe se a Agente Alana analisou
     const AL = require('../arquivos-licitacao');
-    const historicoStatus = fav ? await statusHistorico.listar(req.user.company_id, id) : [];
-    const arquivos = fav ? await AL.listar(id, req.user.company_id) : [];
-    const arqSit = fav ? await AL.situacao(id) : null;
+    const [historicoStatus, arquivos, arqSit] = fav
+      ? await Promise.all([statusHistorico.listar(req.user.company_id, id), AL.listar(id, req.user.company_id), AL.situacao(id)]) : [[], [], null];
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
     res.render('licitacao', { APELIDO_MAX, substituidos, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia, favOculto, somenteLeitura: acessoFav === 'ver' });

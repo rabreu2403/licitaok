@@ -203,7 +203,7 @@ async function casarPendentes({ dias = 30, limite = 3000, log = () => {} } = {})
     if (achou) {
       casados++;
       await db.query('UPDATE avisos_diario SET licitacao_id = $2, casado_em = now(), tentativa_em = now() WHERE id = $1', [a.id, achou.id]);
-      if (a.plataforma) await db.query('UPDATE licitacoes SET plataforma = $2 WHERE id = $1 AND plataforma IS NULL', [achou.id, a.plataforma]);
+      if (a.plataforma) await db.query('UPDATE licitacoes SET plataforma = $2, dispensa_eletronica = NULL WHERE id = $1 AND plataforma IS NULL', [achou.id, a.plataforma]);
     } else {
       await db.query('UPDATE avisos_diario SET tentativa_em = now() WHERE id = $1', [a.id]);
     }
@@ -230,7 +230,7 @@ async function revisarCasamentos({ log = () => {} } = {}) {
     desfeitos++;
     await db.query('UPDATE avisos_diario SET licitacao_id = NULL, casado_em = NULL, tentativa_em = NULL WHERE id = $1', [r.id]);
     if (r.aviso_plataforma && r.l_plataforma === r.aviso_plataforma) {
-      await db.query('UPDATE licitacoes SET plataforma = NULL WHERE id = $1', [r.lid]);
+      await db.query('UPDATE licitacoes SET plataforma = NULL, dispensa_eletronica = NULL WHERE id = $1', [r.lid]);
     }
   }
   log(`[diarios] ${rows.length} aviso(s) ligados conferidos, ${desfeitos} ligação(ões) por engano desfeita(s)`);
@@ -363,7 +363,7 @@ async function removerDuplicatas({ log = () => {} } = {}) {
           if (!DERIVADAS.has(r.tabela)) throw Object.assign(new Error('manter'), { manter: true }); // registro do usuário nas duas: desfaz e mantém a duplicata
         }
       }
-      if (d.plataforma) await c.query('UPDATE licitacoes SET plataforma = $2 WHERE id = $1 AND plataforma IS NULL', [d.fonte_id, d.plataforma]);
+      if (d.plataforma) await c.query('UPDATE licitacoes SET plataforma = $2, dispensa_eletronica = NULL WHERE id = $1 AND plataforma IS NULL', [d.fonte_id, d.plataforma]);
       await c.query('DELETE FROM licitacoes WHERE id = $1', [d.id]);
       return true;
     }).catch((e) => { if (!e.manter) log(`[diarios] duplicata ${d.id}: ${e.message}`); return false; });
