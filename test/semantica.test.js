@@ -132,7 +132,7 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
     app.use(express.urlencoded({ extended: false }));
     app.use(session({ secret: 'teste', resave: false, saveUninitialized: true }));
     app.use((req, res, next) => {
-      Object.assign(res.locals, fmt, { csrf: 't' });
+      Object.assign(res.locals, fmt, { csrf: 't', seloSituacao: require('../src/situacao-edital').selo });
       req.user = { id: u.id, name: 'Ana', role: 'admin', company_id: c.id, company_name: 'Sem Teste' };
       res.locals.user = req.user; res.locals.path = req.path;
       next();
