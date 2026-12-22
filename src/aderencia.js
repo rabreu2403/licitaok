@@ -42,6 +42,8 @@
  *   - passa a dar nota 1 a editais parecidos com ele (mesmas palavras no objeto);
  *   - trata como genéricos os termos que o usuário apontou como insuficientes (termos_fracos);
  *   - exclui editais com as palavras que o usuário escolheu (palavras_excluir do CNPJ).
+ * E quando 5 editais parecidos entre si são desconsiderados em "Fiquei na dúvida" (src/duvida.js), os próximos parecidos
+ *   com o grupo vão a 1 (ou perdem 1 ponto, se citam produto/serviço confirmado).
  */
 const db = require('./db');
 const { sem } = require('./sources/text');
@@ -327,7 +329,41 @@ function ondeAchou(edital, partes, estrito = false) {
   return out.length ? ` Onde: ${out.join('; ')}.` : '';
 }
 
-function calcularNota(edital0, perfil) {
+// Nota final: a das regras abaixo, ajustada pelos grupos desconsiderados em "Fiquei na dúvida".
+function calcularNota(edital, perfil) {
+  return ajustarPorGrupos(calcularNotaBase(edital, perfil), edital, perfil);
+}
+
+// Dois editais tratam do mesmo assunto? Objetos quase iguais (LIMITE_PARECIDO), ou 3+ palavras específicas em comum que
+// são boa parte dos dois (Dice). Calibrado em 22/12/2026 com os editais em dúvida na produção: 0,35 atingia um edital
+// acompanhado; 0,45, nenhum dos 14.
+const LIMITE_GRUPO = 0.45;
+const MIN_COMUNS_GRUPO = 3;
+function parecidos(a, b, perfil) {
+  if (semelhanca(a, b) >= LIMITE_PARECIDO) return true;
+  const x = especificasDe(a, perfil);
+  const y = especificasDe(b, perfil);
+  const comuns = [...x].filter((w) => y.has(w)).length;
+  return comuns >= MIN_COMUNS_GRUPO && (2 * comuns) / (x.size + y.size) >= LIMITE_GRUPO;
+}
+
+// Grupos de editais parecidos entre si que a empresa desconsiderou (src/duvida.js, pedido do Roberto, 2026-12-22):
+// edital parecido com MIN_DO_GRUPO deles perde pontuação. Sem produto/serviço confirmado (nota 1 ou 2), vai a 1 e sai de
+// "Fiquei na dúvida"; com produto confirmado perde só 1 ponto, porque a semelhança pode ser só do texto padrão
+// ("com dedicação exclusiva de mão de obra").
+const MIN_DO_GRUPO = 3;
+function ajustarPorGrupos(r, edital, perfil) {
+  if (!(perfil.grupos || []).length || (r.nota <= 1 && !r.verificar)) return r;
+  if (edital.id != null && (perfil.acompanhados || []).some((k) => String(k.licitacaoId) === String(edital.id))) return r;
+  const obj = radicais(edital.objeto);
+  const g = perfil.grupos.find((x) => x.editais.filter((e) => parecidos(obj, e.radicais, perfil)).length >= MIN_DO_GRUPO);
+  if (!g) return r;
+  const porque = `parecido com um grupo de ${g.editais.length} editais desconsiderados em "Fiquei na dúvida" (ex.: "${String(g.editais[0].objeto).replace(/\s+/g, ' ').slice(0, 90)}")`;
+  if (r.nota <= 2) return { nota: 1, termos: r.termos, especiais: [], catalogo: [], verificar: false, motivo: `Nota 1: ${porque}.` };
+  return { ...r, nota: r.nota - 1, motivo: `${r.motivo} Nota -1: ${porque}.` };
+}
+
+function calcularNotaBase(edital0, perfil) {
   // O nome do órgão/unidade escrito dentro do objeto não conta para produtos, especiais e combinações.
   const nomes = nomesDoOrgao(edital0);
   // Links/URLs nunca contam (nem para produtos, especiais, combinações ou exclusões).
@@ -620,6 +656,17 @@ async function calcularCedendo(itens, fn) {
 const MAX_ACOMPANHADOS = 200; // acompanhados mais recentes que ensinam o perfil (aprendizado positivo)
 const JANELA_DIAS = 60; // ao (re)calcular do zero, considera editais atualizados nos últimos N dias
 
+// [{ grupo, objeto }] -> [{ editais: [{ objeto, radicais }] }]
+function agrupar(linhas) {
+  const m = new Map();
+  for (const x of linhas) {
+    if (!x.objeto) continue;
+    if (!m.has(x.grupo)) m.set(x.grupo, { editais: [] });
+    m.get(x.grupo).editais.push({ objeto: x.objeto, radicais: radicais(x.objeto) });
+  }
+  return [...m.values()];
+}
+
 async function carregarPerfis(companyId) {
   const { rows } = await db.query(
     `SELECT e.id, e.company_id, e.cnpj, e.razao_social, e.cnaes, e.palavras_chave AS p_cnpj, e.pontuado_ate,
@@ -635,7 +682,10 @@ async function carregarPerfis(companyId) {
                FROM (SELECT f.licitacao_id, l.objeto, f.status FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
                       WHERE f.company_id = e.company_id -- todos os CNPJs: a empresa decidiu acompanhar
                         AND f.status IN ('em_analise', 'vai_participar', 'proposta_enviada', 'ganhou', 'perdeu')
-                      ORDER BY f.created_at DESC LIMIT ${MAX_ACOMPANHADOS}) x) AS acompanhados
+                      ORDER BY f.created_at DESC LIMIT ${MAX_ACOMPANHADOS}) x) AS acompanhados,
+            (SELECT coalesce(json_agg(json_build_object('grupo', d.aprendido_em, 'objeto', l.objeto) ORDER BY d.aprendido_em, d.licitacao_id), '[]')
+               FROM duvida_decisoes d JOIN licitacoes l ON l.id = d.licitacao_id
+              WHERE d.cnpj_id = e.id AND d.aprendido_em IS NOT NULL) AS desconsiderados
        FROM empresa_cnpjs e JOIN companies c ON c.id = e.company_id
       ${companyId ? 'WHERE e.company_id = $1' : ''}`,
     companyId ? [companyId] : [],
@@ -661,6 +711,8 @@ async function carregarPerfis(companyId) {
         // Editais acompanhados (aprendizado positivo): parecidos sobem +1 ou vão para "A verificar".
         acompanhados: (r.acompanhados || []).filter((k) => k.objeto).map((k) => ({
           licitacaoId: k.id, status: k.status, titulo: String(k.objeto).replace(/\s+/g, ' ').slice(0, 90), objeto: k.objeto, radicais: radicais(k.objeto) })),
+        // Grupos de parecidos desconsiderados em "Fiquei na dúvida": baixam a nota dos próximos (ajustarPorGrupos).
+        grupos: agrupar(r.desconsiderados || []),
         // Itens sugeridos (não revisados) que ainda não são produto/serviço confirmado.
         catalogoSugerido: cat.filter((i) => i.status === 'sugerido' && !jaConta.has(sem(i.nome)))
           .map((i) => ({ nome: i.nome, sinonimos: i.sinonimos || [], origem: i.origem })),
@@ -751,6 +803,8 @@ function assinatura(perfil) {
     catalogo: ord((perfil.catalogoSugerido || []).map((i) => [i.nome, ...i.sinonimos].join('|'))),
     casos: ord((perfil.casos || []).map((k) => [k.titulo, k.objeto, ...k.termos].join('|'))),
     acompanhados: ord((perfil.acompanhados || []).map((k) => `${k.licitacaoId}|${k.status}`)),
+    // Só entra quando existe: CNPJ sem grupo mantém a assinatura (e as notas) que já tinha.
+    ...((perfil.grupos || []).length ? { grupos: ord(perfil.grupos.map((g) => ord(g.editais.map((e) => e.objeto)).join('|'))) } : {}),
     licitante: perfil.licitante ? [ord(perfil.licitante.classificacoes), ord(perfil.licitante.esferas), ord(perfil.licitante.administracoes)] : null,
   };
   return require('crypto').createHash('sha1').update(JSON.stringify(dados)).digest('hex');
@@ -937,4 +991,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { calcularCedendo, aoIniciar, gravarLote, acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { parecidos, calcularCedendo, aoIniciar, gravarLote, acompanhadosNoObjeto, LIMITE_ACOMPANHADO, reaplicar, gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, juntas, janelaMinima, sequencia, JANELA_COMBINACAO, MAX_ENTRE, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

@@ -76,7 +76,7 @@ test('semantica: tela Fiquei na dúvida mostra o parecido', async () => {
   });
   assert.match(html, /≈ 83% parecido com o edital acompanhado/);
   // Aba do meio, entre "A avaliar" e "Acompanhando" (ex-"A verificar").
-  assert.match(html, /A avaliar <b class="qtd">12<\/b>[\s\S]*Fiquei na dúvida <b class="qtd">1<\/b>[\s\S]*Acompanhando <b class="qtd">3<\/b>/);
+  assert.match(html, /A avaliar <b class="qtd"[^>]*>12<\/b>[\s\S]*Fiquei na dúvida <b class="qtd"[^>]*>1<\/b>[\s\S]*Acompanhando <b class="qtd">3<\/b>/);
   assert.doesNotMatch(html, /A verificar/);
 });
 

@@ -31,6 +31,7 @@ async function desfazer(companyId, { licitacaoId = null, palavra = null, tirarPa
       tirar.forEach((t) => fracos.add(t));
     }
     await c.query('DELETE FROM irrelevantes WHERE id = ANY($1::int[])', [[...ids]]);
+    await require('./duvida').esquecer(c, alvo);
     let palavras = [];
     if (tirarPalavras) {
       const aindaUsadas = new Set(restantes.flatMap((r) => r.excluir || []).map(sem));

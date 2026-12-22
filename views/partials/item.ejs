@@ -8,6 +8,7 @@
   <div>
     <div class="item-topo">
       <% if (sit) { %><span class="tag <%= sit.cls %>" title="<%= sit.titulo %>"><%= sit.txt %></span><% } %>
+      <% if (it.da_duvida && !it.fav_status) { %><span class="tag verificar" title="Alguém da equipe mandou este edital de Fiquei na dúvida para A avaliar">Veio de Fiquei na dúvida</span><% } %>
       <span class="tag"><%= it.modalidade || 'Modalidade não informada' %></span>
       <% if (it.plataforma) { %><span class="tag claro" title="Plataforma onde a licitação é disputada">Plataforma: <%= it.plataforma %></span><% } %>
       <% if (it.uf) { %><span class="tag claro"><%= it.municipio ? it.municipio + '/' : '' %><%= it.uf %></span><% } %>

@@ -14,7 +14,7 @@
       <thead><tr><th></th><th>CNPJ</th><th>Nota</th><th>Explicação</th></tr></thead>
       <tbody><% for (const c of cnpjs) { %>
         <tr>
-          <td><input type="checkbox" name="cnpj" value="<%= c.id %>" <%= c.irrelevante_id ? 'disabled' : (c.nota >= 2 || cnpjs.every((x) => x.nota < 2) ? 'checked' : '') %>></td>
+          <td><input type="checkbox" name="cnpj" value="<%= c.id %>" <%= c.irrelevante_id ? 'disabled' : (c.nota >= 2 || c.da_duvida || cnpjs.every((x) => x.nota < 2) ? 'checked' : '') %>></td>
           <td><%= formatarCnpj(c.cnpj) %><br><small class="muted"><%= c.razao_social || '' %></small></td>
           <td><span class="nota n<%= c.nota %>"><%= c.nota %>/5</span></td>
           <td><% if (c.irrelevante_id) { %>Já marcada como sem relevância.<% } else { %>

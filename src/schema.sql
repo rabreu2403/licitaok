@@ -1464,6 +1464,23 @@ CREATE TABLE IF NOT EXISTS diario_edicoes (
 -- Tempo por minuto em que a hospedagem segurou o processador do app (src/cgroup.js).
 ALTER TABLE desempenho_minutos ADD COLUMN IF NOT EXISTS contido_ms REAL;
 
+-- Decisões da aba "Fiquei na dúvida" (src/duvida.js): deslizar para a esquerda = 'desconsiderar', para a direita =
+-- 'avaliar'. Uma linha por CNPJ que apontava o edital. aprendido_em: quando a marcação entrou num grupo de 5 que
+-- ensinou a pontuação daquele CNPJ (nulo = ainda contando) (22/12/2026).
+CREATE TABLE IF NOT EXISTS duvida_decisoes (
+  id           SERIAL PRIMARY KEY,
+  company_id   INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj_id      INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  licitacao_id BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  user_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decisao      TEXT NOT NULL CHECK (decisao IN ('desconsiderar', 'avaliar')),
+  aprendido_em TIMESTAMPTZ,
+  criado_em    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (cnpj_id, licitacao_id)
+);
+CREATE INDEX IF NOT EXISTS duvida_decisoes_empresa_idx ON duvida_decisoes (company_id, licitacao_id);
+CREATE INDEX IF NOT EXISTS duvida_decisoes_licitacao_idx ON duvida_decisoes (licitacao_id);
+
 -- Dispensa eletrônica já calculada (src/dispensa-eletronica.js); vazio = calcular na consulta. (22/12/2026)
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS dispensa_eletronica BOOLEAN;
 CREATE INDEX IF NOT EXISTS licitacoes_dispensa_pendente_idx ON licitacoes (id) WHERE modalidade_id = 8 AND dispensa_eletronica IS NULL;

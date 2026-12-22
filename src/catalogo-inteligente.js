@@ -531,6 +531,9 @@ const MOTIVOS_IRRELEVANTE = {
   outro: 'Outro motivo',
 };
 
+// Rótulo do motivo de uma marcação, inclusive as que vieram de "Fiquei na dúvida" (src/duvida.js), que não são opção na tela.
+const rotuloMotivo = (tipo) => MOTIVOS_IRRELEVANTE[tipo] || (tipo === 'duvida' ? 'desconsiderado em "Fiquei na dúvida"' : null);
+
 const ESQUEMA_REVISAO = {
   type: 'object',
   additionalProperties: false,
@@ -634,7 +637,7 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
     '', 'Casos de sucesso ativos:', ...casos.map((k) => `- ${nomeCnpj(k.cnpj_id)}: ${k.titulo}${k.orgao ? ` · ${k.orgao}` : ''}${k.ano ? ` · ${k.ano}` : ''}`),
     '', `Palavras excluídas: ${(co.palavras_excluir || []).join(', ') || '—'}`, `Combinações: ${(co.palavras_combinadas || []).join('; ') || '—'}`,
     '', `Editais marcados como "Não tem relevância" (${irr.length}):`,
-    ...irr.map((r) => `- ${r.data} · ${nomeCnpj(r.cnpj_id)} · motivo: ${MOTIVOS_IRRELEVANTE[r.motivo_tipo] || 'não informado'}${r.comentario ? ` · comentário: "${corta(r.comentario, 200)}"` : ''}${(r.excluir || []).length ? ` · excluiu: ${r.excluir.join(', ')}` : ''}\n  objeto: ${corta(r.objeto)}\n  por que tinha sido selecionado: ${corta(r.motivo_anterior, 250) || '—'}`),
+    ...irr.map((r) => `- ${r.data} · ${nomeCnpj(r.cnpj_id)} · motivo: ${rotuloMotivo(r.motivo_tipo) || 'não informado'}${r.comentario ? ` · comentário: "${corta(r.comentario, 200)}"` : ''}${(r.excluir || []).length ? ` · excluiu: ${r.excluir.join(', ')}` : ''}\n  objeto: ${corta(r.objeto)}\n  por que tinha sido selecionado: ${corta(r.motivo_anterior, 250) || '—'}`),
     '', `Editais acompanhados (${acomp.length}):`,
     ...acomp.map((r) => `- status ${r.status} · nota ${r.nota || '—'}${r.veredito ? ` · parecer da IA: ${r.veredito}` : ''}${r.catalogo ? ` · itens do catálogo: ${r.catalogo}` : ''} · ${r.cnpj_id ? nomeCnpj(r.cnpj_id) : 'sem CNPJ'}\n  objeto: ${corta(r.objeto)}`),
     '', 'Sugestões pendentes ou recusadas recentemente (não repita):', ...sug.map((x) => `- [${x.status}] ${x.descricao}`),
@@ -692,5 +695,5 @@ module.exports = {
   incluirDocumento, lerDocumento, lerEmSegundoPlano, lendo, excluirDocumento, ativarCaso, normalizarCasos,
   TIPOS_DOC, MAX_PDF_MB, ESQUEMA_DOC,
   // etapa 3
-  revisarCatalogo, paraSugestao, MOTIVOS_IRRELEVANTE, ESQUEMA_REVISAO,
+  revisarCatalogo, paraSugestao, MOTIVOS_IRRELEVANTE, rotuloMotivo, ESQUEMA_REVISAO,
 };
