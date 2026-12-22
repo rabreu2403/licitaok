@@ -1443,3 +1443,9 @@ CREATE INDEX IF NOT EXISTS email_confirmacoes_user_idx ON email_confirmacoes (us
 -- Empresa que enviou o arquivo do edital: só ela vê e remove (os baixados da fonte são públicos e continuam de todos).
 ALTER TABLE licitacao_arquivos ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS licitacao_arquivos_company_idx ON licitacao_arquivos (company_id) WHERE company_id IS NOT NULL;
+
+-- Edital republicado (src/situacao-edital.js): o órgão publicou outro com o mesmo processo e objeto (21/12/2026).
+-- Sem chave estrangeira de propósito: a limpeza da base (Base de Dados) apaga editais antigos sem tocar nesta coluna.
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS republicada_por BIGINT;
+-- Última conferência da situação do edital no PNCP (src/situacao-edital.js, conferirRelevantes).
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS situacao_conferida_em TIMESTAMPTZ;

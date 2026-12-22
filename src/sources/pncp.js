@@ -60,6 +60,15 @@ const RUINS_PARA_TROCAR = 3;
 
 const CAMINHOS = { api: 'API de consulta', busca: 'Busca do portal' };
 
+// Situação dos editais já gravados (revogado, anulado, suspenso...): o PNCP não avisa, e o edital revogado sai de
+// /contratacoes/proposta. A coleta lê também as contratações ATUALIZADAS nos últimos ATUALIZADAS_DIAS dias
+// (/contratacoes/atualizacao). As publicadas antes da janela normal da coleta vêm marcadas so_atualizar: só
+// corrigem a situação e as datas do edital que já está na base, sem entrar edital antigo novo (src/sync.js).
+const ATUALIZADAS_DIAS = 1; // ontem e hoje: a coleta roda de hora em hora; ~1.500 pregões atualizados por dia (dez/2026)
+const ATUALIZADAS_MAX_PAGINAS = 40; // por modalidade (2.000 contratações)
+const marcarAntigas = (corte) => (lote) => lote.map((it) => (
+  it.data_publicacao && ymd(it.data_publicacao, '-') < corte ? { ...it, so_atualizar: true } : it));
+
 async function* paginate(path, params, maxPages, log, estado, getPagina = getJson) {
   let total = maxPages;
   let seguidas = 0;
@@ -202,11 +211,13 @@ async function* fetchBusca({ daysBack, maxPages, log, estado, getPagina }) {
   }
   yield* buscaPorUf({ status: 'recebendo_proposta' }, opts);
   log(`  [pncp] busca: ${estado.itens} editais recebendo propostas`);
-  yield* buscaPorUf({ status: 'todos' }, {
+  // Atualizados na janela: os publicados antes dela só corrigem a situação de quem já está na base (so_atualizar).
+  const marcar = marcarAntigas(corte);
+  for await (const lote of buscaPorUf({ status: 'todos' }, {
     ...opts,
     parar: (b) => String(b.data_atualizacao_pncp || '').slice(0, 10) < corte,
-    filtro: (b) => String(b.data_publicacao_pncp || '').slice(0, 10) >= corte && MODALIDADES[int(b.modalidade_licitacao_id)],
-  });
+    filtro: (b) => MODALIDADES[int(b.modalidade_licitacao_id)],
+  })) yield marcar(lote);
 }
 
 /** A sondagem (a cada 5 min) já viu a API de consulta lenta ou fora? Devolve o motivo, ou null. */
@@ -259,6 +270,21 @@ async function* fetchAll({ fonte, daysBack = 3, maxPages = 100, log = console.lo
         estado,
         getPagina,
       );
+    }
+    // Contratações atualizadas (revogadas, anuladas, suspensas, datas novas...). Não roda no "Testar" da fonte.
+    if (!testar && maxPages > 2) {
+      const marcar = marcarAntigas(ymd(addDays(hoje, -daysBack), '-'));
+      for (const mod of Object.keys(MODALIDADES)) {
+        if (estado.trocar) break;
+        for await (const lote of paginate(
+          '/contratacoes/atualizacao',
+          { dataInicial: ymd(addDays(hoje, -ATUALIZADAS_DIAS)), dataFinal: ymd(hoje), codigoModalidadeContratacao: mod },
+          Math.min(maxPages, ATUALIZADAS_MAX_PAGINAS),
+          log,
+          estado,
+          getPagina,
+        )) yield marcar(lote);
+      }
     }
     if (estado.trocar) motivo = `API de consulta ${estado.trocar}`;
   }

@@ -1,4 +1,4 @@
-<% const pz = prazo(it.data_encerramento); %>
+<% const pz = prazo(it.data_encerramento); const sit = seloSituacao(it); %>
 <article class="item">
   <div class="item-nota">
     <% if (it.especial) { %><span class="nota-circ especial" title="Palavra especial + produto/serviço confirmado">5+</span><small>aderência</small>
@@ -7,6 +7,7 @@
   </div>
   <div>
     <div class="item-topo">
+      <% if (sit) { %><span class="tag <%= sit.cls %>" title="<%= sit.titulo %>"><%= sit.txt %></span><% } %>
       <span class="tag"><%= it.modalidade || 'Modalidade não informada' %></span>
       <% if (it.plataforma) { %><span class="tag claro" title="Plataforma onde a licitação é disputada">Plataforma: <%= it.plataforma %></span><% } %>
       <% if (it.uf) { %><span class="tag claro"><%= it.municipio ? it.municipio + '/' : '' %><%= it.uf %></span><% } %>
@@ -20,6 +21,6 @@
   <div class="item-valor">
     <span class="valor"><%= moeda(it.valor_estimado) %></span>
     <% if (it.data_encerramento) { %><small>propostas até <%= dataHora(it.data_encerramento) %></small><% } %>
-    <% if (pz) { %><span class="tag <%= pz.cls %>">⏱ <%= pz.txt %></span><% } %>
+    <% if (pz && !(sit && sit.cls === 'danger')) { %><span class="tag <%= pz.cls %>">⏱ <%= pz.txt %></span><% } %>
   </div>
 </article>

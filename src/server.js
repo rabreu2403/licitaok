@@ -55,7 +55,7 @@ app.use(session({
 }));
 const licitante = require('./licitante');
 const LICITANTE = { CLASSIFICACOES: licitante.CLASSIFICACOES, ESFERAS: licitante.ESFERAS, ADMINISTRACOES: licitante.ADMINISTRACOES, rotulo: licitante.rotulo, MODALIDADES: require('./sources/modalidades').MODALIDADES_FILTRO, LISTA_MODALIDADES: require('./sources/modalidades').LISTA_FILTRO };
-app.use((req, res, next) => { Object.assign(res.locals, fmt, { versaoEstaticos: VERSAO_ESTATICOS, allowSignup: config.allowSignup, LICITANTE }); next(); });
+app.use((req, res, next) => { Object.assign(res.locals, fmt, { seloSituacao: require('./situacao-edital').selo, versaoEstaticos: VERSAO_ESTATICOS, allowSignup: config.allowSignup, LICITANTE }); next(); });
 app.use(csrf);
 app.use(flashLocals);
 app.use(loadUser);
