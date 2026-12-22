@@ -220,6 +220,44 @@ async function* fetchBusca({ daysBack, maxPages, log, estado, getPagina }) {
   })) yield marcar(lote);
 }
 
+// Coleta curta (dez/2026): a completa lê ~35 mil editais em 25 a 35 minutos e só 0,6% é novidade. De hora em hora basta
+// pedir à busca do portal o que foi publicado ou atualizado desde a última coleta sem falhas (com folga, porque a busca
+// leva até algumas horas para mostrar um edital). A completa continua a cada COMPLETA_HORAS e pega o que escapar.
+const COMPLETA_HORAS = 8;
+const FOLGA_HORAS = 6;
+const REPETIR_COMPLETA_HORAS = 2; // completa com falhas: tenta outra completa depois disto
+const CURTA = 'Só publicados e atualizados desde a última coleta';
+
+/** Data a partir da qual basta coletar, ou null para fazer a completa. */
+async function desdeQuando(fonte) {
+  try {
+    const { rows: [r] } = await require('../db').query(
+      `SELECT max(started_at) FILTER (WHERE mensagem IS NULL) - make_interval(hours => $4) AS desde,
+              coalesce(max(started_at) FILTER (WHERE NOT curta AND mensagem IS NULL) > now() - make_interval(hours => $3), false)
+              OR coalesce(max(started_at) FILTER (WHERE NOT curta) > now() - make_interval(hours => $5), false) AS completa_em_dia
+         FROM (SELECT started_at, mensagem, coalesce(caminho, '') LIKE $2 || '%' AS curta FROM sync_runs
+                WHERE fonte = $1 AND status = 'ok' AND recebidos > 0 AND started_at > now() - interval '2 days') x`,
+      [fonte.slug, CURTA, COMPLETA_HORAS, FOLGA_HORAS, REPETIR_COMPLETA_HORAS]);
+    return r && r.completa_em_dia && r.desde ? new Date(r.desde) : null;
+  } catch {
+    return null;
+  }
+}
+
+const emBrasilia = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' });
+
+/** O que foi publicado ou atualizado desde a data, pela busca do portal. */
+async function* fetchCurta({ desde, daysBack, maxPages, log, estado, getPagina }) {
+  const limite = emBrasilia.format(desde).replace(' ', 'T');
+  const marcar = marcarAntigas(ymd(addDays(new Date(), -daysBack), '-'));
+  log(`  [pncp] coleta curta: publicados e atualizados desde ${limite}`);
+  for await (const lote of buscaPorUf({ status: 'todos' }, {
+    maxPaginas: maxPages, log, estado, getPagina: getPagina || getJson,
+    parar: (b) => String(b.data_atualizacao_pncp || '').slice(0, 19) < limite,
+    filtro: (b) => MODALIDADES[int(b.modalidade_licitacao_id)],
+  })) yield marcar(lote);
+}
+
 /** A sondagem (a cada 5 min) já viu a API de consulta lenta ou fora? Devolve o motivo, ou null. */
 async function apiRuimNaSondagem(fonte) {
   try {
@@ -243,6 +281,7 @@ async function apiRuimNaSondagem(fonte) {
  *
  * Caminho: normalmente a API de consulta. Vai direto para a busca do portal se a sondagem mostra a API lenta ou
  * fora (e a busca bem), e troca no meio se a API ficar lenta ou sem resposta em 3 páginas seguidas.
+ * Entre uma coleta completa e outra (COMPLETA_HORAS), só o que mudou (fetchCurta).
  * fonte.config.caminho = 'api' ou 'busca' fixa um dos dois. O caminho usado fica em info.caminho (tela Fontes).
  */
 async function* fetchAll({ fonte, daysBack = 3, maxPages = 100, log = console.log, getPagina, info = {}, testar = false } = {}) {
@@ -250,6 +289,15 @@ async function* fetchAll({ fonte, daysBack = 3, maxPages = 100, log = console.lo
   const estado = { itens: 0, falhas: 0, ultimoErro: null, ruins: 0, trocar: null, podeTrocar: true };
   const fixo = fonte && fonte.config && fonte.config.caminho;
   if (fixo === 'api') estado.podeTrocar = false;
+
+  // Com config.caminho = 'api' a fonte pede só a API de consulta, que não tem a coleta curta.
+  const desde = fonte && !testar && maxPages > 2 && fixo !== 'api' ? await desdeQuando(fonte) : null;
+  if (desde) {
+    info.caminho = CURTA;
+    yield* fetchCurta({ desde, daysBack, maxPages, log, estado, getPagina });
+    if (!estado.itens && estado.falhas) throw estado.ultimoErro;
+    return;
+  }
 
   let motivo = fixo === 'busca' ? 'definido na configuração da fonte' : null;
   if (!motivo && !fixo && fonte && !testar) {
@@ -299,4 +347,4 @@ async function* fetchAll({ fonte, daysBack = 3, maxPages = 100, log = console.lo
   if (!estado.itens && estado.falhas) throw estado.ultimoErro;
 }
 
-module.exports = { tipo: 'pncp', nome: 'PNCP', fetchAll, normalize, deBusca, CAMINHOS };
+module.exports = { tipo: 'pncp', nome: 'PNCP', fetchAll, normalize, deBusca, CAMINHOS, CURTA };

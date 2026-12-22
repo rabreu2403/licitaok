@@ -13,6 +13,7 @@
   const minutos = s.reduce((t, x) => t + (x.minutos || 0), 0);
   const excecoes = v.alertas.filter((a) => a.tipo === 'excecao').length;
   const abertos = v.alertas.filter((a) => !a.fim);
+  const contido = () => (s.some((x) => x.contido_ms != null) ? `${tempo(soma('contido_ms'))} no período` : '—');
   const pilares = [
     { nome: 'Latência e vazão', valor: v.latencia ? tempo(v.latencia.p95) : '—', legenda: '95% das respostas em até esse tempo',
       sit: v.latencia && v.latencia.n >= 3 ? nivel(v.latencia.p95, ...LIM.latencia_ms) : 'sem_dados', dados: serie('latencia'), formato: tempo, limite: LIM.latencia_ms[0],
@@ -25,7 +26,7 @@
       linhas: [['RSS agora (total do processo)', u ? mb(u.rss_mb) : '—'], ['Maior RSS', mb(maximo('rss_max'))], ['Maior heap', mb(maximo('heap_max'))]] },
     { nome: 'CPU', valor: u ? pct(u.cpu_pct) : '—', legenda: `do processo agora, sobre ${v.nucleos} núcleo${v.nucleos > 1 ? 's' : ''}`,
       sit: abertos.some((a) => a.tipo === 'cpu' || a.tipo === 'thread') ? 'critico' : nivel(maximo('cpu_max'), LIM.cpu_pct, 101), dados: serie('cpu_max'), formato: pct, limite: LIM.cpu_pct,
-      linhas: [['Maior no período', pct(maximo('cpu_max'))], ['Thread principal agora', u ? pct(u.thread_pct) : '—'], ['Thread principal, maior', pct(maximo('thread_max'))]] },
+      linhas: [['Maior no período', pct(maximo('cpu_max'))], ['Thread principal agora', u ? pct(u.thread_pct) : '—'], ['Thread principal, maior', pct(maximo('thread_max'))], ['Espera por processador (limite da hospedagem)', contido()]] },
     { nome: 'Erros', valor: inteiro(e5), legenda: 'respostas HTTP 5xx',
       sit: !minutos ? 'sem_dados' : excecoes ? 'critico' : e5 >= LIM.erros_min && e5 / req >= 0.05 ? 'critico' : e5 ? 'atencao' : 'ok', dados: serie('erros_5xx'), formato: (x) => inteiro(x) + ' erro(s)', limite: null,
       linhas: [['Taxa de erro', req ? pct(e5 / req * 100) : '—'], ['Exceções não tratadas', inteiro(excecoes)]] },

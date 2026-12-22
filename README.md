@@ -203,6 +203,12 @@ O Replit tem dois bancos: o de **desenvolvimento** (o do Shell e do botão Run) 
 - Administradores da plataforma fazem parte do suporte e podem incluir outras pessoas pelo e-mail em Suporte → Equipe de suporte.
 - Na tela "Erro inesperado" há o link "Reportar este erro ao suporte", que já leva o código do erro e a página.
 
+## Coleta sem repetir leitura
+
+- **Diários em PDF:** cada edição é lida uma vez. A do dia é conferida a cada 3 horas e as anteriores a cada 12, pela impressão digital do arquivo; só é lida de novo se mudou. "Testar" sempre lê.
+- **PNCP:** a coleta completa roda a cada 8 horas. Entre uma e outra, a coleta busca só o que foi publicado ou atualizado desde a última coleta sem falhas, com 6 horas de folga. Em Plataforma > Fontes, o caminho mostra qual das duas rodou.
+- **Processador:** Plataforma > Desempenho mostra quanto tempo a hospedagem segurou o processador do app.
+
 ## Equipes, gerente do bid e Análise Inicial
 
 - **Equipes:** em Usuários, o administrador marca para cada pessoa: Análise Inicial, Jurídica e/ou Gerente do bid. Cada usuário vê as próprias equipes em Minha conta.

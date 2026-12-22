@@ -1449,3 +1449,17 @@ CREATE INDEX IF NOT EXISTS licitacao_arquivos_company_idx ON licitacao_arquivos 
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS republicada_por BIGINT;
 -- Última conferência da situação do edital no PNCP (src/situacao-edital.js, conferirRelevantes).
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS situacao_conferida_em TIMESTAMPTZ;
+
+-- Edições de diário já lidas (src/sources/edicoes-lidas.js), para não reler o mesmo PDF a cada coleta (22/12/2026).
+CREATE TABLE IF NOT EXISTS diario_edicoes (
+  fonte        TEXT NOT NULL,
+  chave        TEXT NOT NULL,          -- dia + endereço da edição (hash)
+  dia          DATE NOT NULL,
+  digital      TEXT NOT NULL,          -- SHA-256 do arquivo
+  avisos       INTEGER NOT NULL DEFAULT 0,
+  lida_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  conferida_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (fonte, chave)
+);
+-- Tempo por minuto em que a hospedagem segurou o processador do app (src/cgroup.js).
+ALTER TABLE desempenho_minutos ADD COLUMN IF NOT EXISTS contido_ms REAL;
