@@ -218,6 +218,7 @@ O Replit tem dois bancos: o de **desenvolvimento** (o do Shell e do botão Run) 
 - **Cadastro de empresa:** quem cadastra precisa confirmar o e-mail (link de 24 horas) antes de entrar. Sem e-mail configurado, entra direto. Os endereços de `PLATFORM_ADMIN_EMAILS` só viram administradores da plataforma com o e-mail confirmado. São aceitos 5 cadastros por hora por IP.
 - **Senhas:** mínimo de 10 caracteres com 3 tipos diferentes. A senha temporária vale 48 horas. Trocar a senha encerra as sessões abertas em outros aparelhos.
 - **Tentativas de login:** em 15 minutos, 10 erros por IP e e-mail, 50 por IP e 50 por e-mail.
+- **Verificação em duas etapas:** opcional, em Minha conta, para qualquer usuário (recomendada para administradores). Depois da senha, o login pede o código de um aplicativo autenticador. Ao ligar, aparecem 8 códigos de reserva, de uso único. Se um usuário perder o celular e os códigos, o administrador da empresa desliga a verificação em Usuários. Se for o próprio administrador, só pelo banco: `UPDATE users SET totp_segredo = NULL, totp_desde = NULL, totp_reserva_hash = '{}' WHERE email = '...'`.
 - **Esqueci minha senha:** na tela de login, o próprio usuário pede um link por e-mail (vale 30 minutos e uma única vez). A resposta é sempre a mesma, exista ou não a conta; só o hash do token fica no banco; o link usa `APP_URL`; ao trocar a senha, todas as sessões abertas do usuário são encerradas. Limites: 3 pedidos por hora por e-mail e 20 por hora por IP.
 
 ### Configurar o envio de e-mail (Resend)

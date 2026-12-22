@@ -1,0 +1,14 @@
+<%- include('partials/header', { titulo: 'Código de verificação' }) %>
+<section class="card estreito">
+  <h1>Código de verificação</h1>
+  <p class="muted">Abra o aplicativo autenticador no celular e digite o código de 6 dígitos do LicitaOK.</p>
+  <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <form method="post" action="/login/codigo" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Código <input name="codigo" required autofocus autocomplete="one-time-code" maxlength="20"></label>
+    <button class="btn">Entrar</button>
+  </form>
+  <p class="muted"><small>Sem o celular? Digite um dos códigos de reserva que você guardou. Se também não tiver os códigos, peça ao administrador da empresa para desligar a verificação em Usuários.</small></p>
+  <p><a href="/login">Voltar ao login</a></p>
+</section>
+<%- include('partials/footer') %>

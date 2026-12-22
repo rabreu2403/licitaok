@@ -23,7 +23,7 @@ const recalcular = (companyId) => aderencia.pontuar({ companyId, recalcular: tru
 router.get('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => {
   try {
     const { rows } = await db.query(
-      'SELECT id, name, email, role, active, last_login_at, created_at, equipe_analise, equipe_juridica, gerente_bid FROM users WHERE company_id=$1 ORDER BY role, name',
+      'SELECT id, name, email, role, active, last_login_at, created_at, equipe_analise, equipe_juridica, gerente_bid, totp_desde FROM users WHERE company_id=$1 ORDER BY role, name',
       [req.user.company_id],
     );
     // CNPJs da empresa e em quais cada usuário está habilitado (o administrador vê e altera de todos).
@@ -132,6 +132,20 @@ router.post('/empresa/usuarios/:id/senha', requireCompanyAdmin, async (req, res,
     const env = await require('../notificacoes').boasVindas({ nome: u.name, email: u.email, senha, empresa: req.user.company_name, por: req.user.name, nova: true });
     if (env.ok) flash(req, 'ok', `Nova senha temporária enviada por e-mail para ${u.email}.`);
     else req.session.novaSenha = { email: u.email, senha };
+    res.redirect('/empresa/usuarios');
+  } catch (e) { next(e); }
+});
+
+// Pessoa que perdeu o celular e os códigos de reserva: o administrador desliga e ela entra só com a senha.
+router.post('/empresa/usuarios/:id/duas-etapas', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const u = await alvo(req);
+    if (!u) return res.status(404).end();
+    if (u.role === 'admin') flash(req, 'erro', 'A verificação do administrador só é desligada por ele, em Minha conta.');
+    else {
+      await require('../duas-etapas').desligar(u.id);
+      flash(req, 'ok', `Verificação em duas etapas de ${u.name} desligada.`);
+    }
     res.redirect('/empresa/usuarios');
   } catch (e) { next(e); }
 });

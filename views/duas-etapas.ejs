@@ -1,0 +1,36 @@
+<%- include('partials/header', { titulo: 'Verificação em duas etapas' }) %>
+<section class="card estreito">
+  <h1>Verificação em duas etapas</h1>
+  <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <% if (reserva) { %>
+  <div class="flash ok">Verificação ligada. No próximo login, o LicitaOK pede a senha e o código do aplicativo.</div>
+  <p><strong>Guarde estes códigos de reserva agora.</strong> Eles não aparecem de novo. Cada um vale uma vez e serve para entrar sem o celular.</p>
+  <ul><% for (const c of reserva) { %><li><code><%= c %></code></li><% } %></ul>
+  <p><a class="btn" href="/conta">Já guardei os códigos</a></p>
+  <% } else if (ligada) { %>
+  <p>Ligada desde <%= new Date(ligada).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) %>. Restam <%= restam %> códigos de reserva.</p>
+  <p class="muted">Para trocar de celular ou receber novos códigos de reserva, desligue aqui e ligue de novo.</p>
+  <form method="post" action="/conta/duas-etapas/desligar" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Senha atual <input type="password" name="senha" required autocomplete="current-password"></label>
+    <label>Código do aplicativo ou de reserva <input name="codigo" required autocomplete="one-time-code" maxlength="20"></label>
+    <button class="btn sec">Desligar</button>
+  </form>
+  <p><a href="/conta">Voltar</a></p>
+  <% } else { %>
+  <ol>
+    <li>Instale um aplicativo autenticador no celular, como Google Authenticator ou Microsoft Authenticator.</li>
+    <li>No aplicativo, leia este QR code:<br><img src="<%= qr %>" width="220" height="220" alt="QR code para o aplicativo autenticador"><br>
+      <small class="muted">Se não conseguir ler, digite a chave: <code><%= segredo.replace(/(.{4})/g, '$1 ').trim() %></code></small></li>
+    <li>Digite a sua senha e o código que o aplicativo mostrar.</li>
+  </ol>
+  <form method="post" action="/conta/duas-etapas" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Senha atual <input type="password" name="senha" required autocomplete="current-password"></label>
+    <label>Código de 6 dígitos <input name="codigo" required inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+    <button class="btn">Ligar</button>
+  </form>
+  <p><a href="/conta">Voltar</a></p>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

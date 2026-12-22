@@ -52,6 +52,7 @@
       <td class="acoes-tab">
         <% if (u.role !== 'admin') { %>
           <form method="post" action="/empresa/usuarios/<%= u.id %>/senha"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Nova senha</button></form>
+          <% if (u.totp_desde) { %><form method="post" action="/empresa/usuarios/<%= u.id %>/duas-etapas"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link" title="Use se a pessoa perdeu o celular e os códigos de reserva">Desligar duas etapas</button></form><% } %>
           <form method="post" action="/empresa/usuarios/<%= u.id %>/ativo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= u.active ? 'Desativar' : 'Reativar' %></button></form>
           <form method="post" action="/empresa/usuarios/<%= u.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form>
           <% if (u.active) { %>

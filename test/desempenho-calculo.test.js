@@ -34,7 +34,7 @@ test('compatíveis: WHERE parte das notas (e acompanhados) da empresa', () => {
   assert.doesNotMatch(b.where, /favoritos fc/);
   assert.deepStrictEqual(b.values, [7, 4]);
   const c = whereCompleto({ q: 'notebook' }, 7, []);
-  assert.doesNotMatch(c.where, /l\.id IN/);
+  assert.doesNotMatch(c.where, /FROM aderencias/); // sem "compatíveis", as notas não limitam a busca
 });
 
 test('banco: tela padrão traz os mesmos editais com o filtro pelo índice', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {

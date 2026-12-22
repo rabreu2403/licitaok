@@ -110,7 +110,7 @@ async function conferirRelevantes({ log = () => {}, getJson = require('./sources
     }
     const nova = d && d.situacaoCompraNome;
     await db.query(
-      `UPDATE licitacoes SET situacao_conferida_em = now(), situacao = coalesce($2, situacao),
+      `UPDATE licitacoes SET situacao_conferida_em = now(), dispensa_eletronica = NULL, situacao = coalesce($2, situacao),
               data_encerramento = coalesce($3::timestamptz, data_encerramento), data_abertura = coalesce($4::timestamptz, data_abertura)
         WHERE id = $1`,
       [l.id, nova || null, (d && d.dataEncerramentoProposta) || null, (d && d.dataAberturaProposta) || null]);
