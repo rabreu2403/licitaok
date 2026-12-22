@@ -47,7 +47,14 @@ async function post(url, { headers = {}, json, form }) {
 async function enviar(telefone, msg) {
   const to = normalizarTelefone(telefone);
   if (!to) throw new Error('Telefone inválido');
-  switch (provedor()) {
+  const canal = provedor();
+  if (canal === 'log') return entregar(canal, to, msg); // só escreve no console: não é envio de verdade
+  return require('./componentes').medir('whatsapp', NOMES[canal] || 'Outro provedor', () => entregar(canal, to, msg));
+}
+
+const NOMES = { wweb: 'Número conectado por QR code', meta: 'API oficial da Meta', twilio: 'Twilio', zapi: 'Z-API' };
+async function entregar(canal, to, msg) {
+  switch (canal) {
     case 'wweb':
       return wweb.enviar(to, msg.texto);
     case 'meta': {

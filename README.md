@@ -269,6 +269,17 @@ A IA (Claude) lê as atividades (CNAE) de cada CNPJ, o perfil da empresa (UFs, m
 4. No Replit, em **Secrets**, crie `ANTHROPIC_API_KEY` com a chave. Opcional: `ASSISTENTE_REVISAO_DIAS` (padrão 7; 0 desliga a revisão automática).
 5. Pare e rode o app (Stop/Run). Sem a chave, o assistente fica escondido e o resto do app funciona normalmente.
 
+## Monitor de desempenho (Plataforma → Desempenho)
+
+Mostra, em 1 hora, 24 horas, 7 ou 30 dias, o tempo, os usos e os erros de cada componente: telas, servidor, banco, leitura de PDF, coleta, notas e alertas, IA e envios.
+
+- **Sinais vitais do Node.js:** latência e vazão, atraso do event loop, memória (heap e RSS), CPU (processo e thread principal) e erros (5xx e exceções não tratadas).
+- **Postgres:** tempo das consultas, uso do cache, conexões, travas, deadlocks e tabelas mais lidas (`src/postgres-saude.js`).
+- **JavaScript no navegador:** carregamento, travadas e erros de script, enviados por `public/medir-navegador.js` ao sair da tela, sem nenhum dado da pessoa.
+- **Alertas:** aparecem como "!" no menu Plataforma e, se ligado na tela, vão por e-mail aos administradores da plataforma. Limites em `LIMITES` (`src/vitais.js`) e em `COMPONENTES` (`src/componentes.js`).
+- Para medir algo novo: `require('./componentes').medir('componente', 'item', () => funcao())`. O item deve ser um nome fixo, nunca dado de usuário.
+- As medidas são gravadas uma vez por minuto e guardadas por 35 dias. O mesmo painel sai em JSON em `GET /diag/componentes?periodo=24h`.
+
 ## API de diagnóstico (somente leitura)
 
 Para o Claude consultar a base de produção ao investigar problemas, sem precisar pedir SQL na aba Database.

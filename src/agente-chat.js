@@ -14,6 +14,13 @@ const MANTER = 6;          // últimas mensagens (3 perguntas e 3 respostas) env
 const CORTE = 2000;        // caracteres por mensagem antiga
 const MAX_PERGUNTA = 2000; // tamanho máximo da pergunta
 const LIMITE_DIA = 60;     // perguntas por pessoa por dia (todos os agentes)
+const MAX_ACOMP = 40;      // editais acompanhados que vão para a IA (os citados na pergunta vêm primeiro)
+const TZ = 'America/Sao_Paulo';
+const SITUACOES = {
+  em_analise: 'Em análise', vai_participar: 'Vai participar', proposta_enviada: 'Proposta enviada',
+  ganhou: 'Ganhou', perdeu: 'Perdeu', descartada: 'Descartada',
+};
+const dataHoraBr = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' }) : null);
 
 function configurado() { return require('./assistente').configurado(); }
 
@@ -36,7 +43,7 @@ function enxuto(item) {
   for (const k of CAMPOS) {
     let v = item[k];
     if (v === null || v === undefined || v === '') continue;
-    if (v instanceof Date) v = v.toISOString().slice(0, 10);
+    if (v instanceof Date) v = dataHoraBr(v); // data e hora de Brasília (antes ia só o dia, em UTC)
     if (typeof v === 'string') v = v.slice(0, 200);
     if (typeof v === 'object' && !Array.isArray(v)) continue;
     o[k] = v;
@@ -44,8 +51,76 @@ function enxuto(item) {
   return o;
 }
 
+// Palavras que não ajudam a achar o edital citado na pergunta.
+const VAZIAS = new Set(('qual quais que quando onde como porque por para pra com sem uma uns umas dos das nos nas pelo pela '
+  + 'edital editais licitacao licitacoes pregao horario hora horas data dia prazo abertura encerramento sessao disputa '
+  + 'esse essa este esta isso aquele aquela sobre tem temos vai vamos ser sao foi era hoje amanha ontem voce voces '
+  + 'meu minha nosso nossa empresa orgao acompanhado acompanhados acompanhamento falar diga sabe saber').split(' '));
+const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function termos(pergunta) {
+  return [...new Set(norm(pergunta).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !VAZIAS.has(w)))].slice(0, 12);
+}
+// Quanto o edital tem a ver com a pergunta: apelido e sigla do órgão valem mais que o nome do órgão ou a cidade.
+function pontos(r, ts) {
+  if (!ts.length) return 0;
+  const palavras = (s) => new Set(norm(s).split(/[^a-z0-9]+/).filter(Boolean));
+  const forte = palavras(`${r.apelido || ''} ${r.sigla || ''}`);
+  const fraco = palavras(`${r.orgao_nome || ''} ${r.unidade_nome || ''} ${r.municipio || ''} ${r.numero || ''}`);
+  let n = 0;
+  for (const t of ts) {
+    if (forte.has(t) || [...forte].some((w) => w.length >= 4 && w.startsWith(t))) n += 3;
+    else if (fraco.has(t)) n += 1;
+  }
+  return n;
+}
+
+/**
+ * Editais acompanhados pela empresa (os que a pessoa pode ver), com apelido, sigla do órgão e data e hora de Brasília.
+ * Todos os agentes recebem esta lista no chat, para responder "qual o horário da EMATER?" pelo apelido ou pela sigla.
+ * Os citados na pergunta vêm primeiro; depois os em andamento, pelo prazo mais próximo.
+ */
+async function acompanhados(companyId, user, pergunta = '') {
+  const v = [companyId];
+  let filtro = '';
+  if (user) { v.push(user.id); filtro = require('./usuarioCnpjs').filtroSql({ ...user, company_id: companyId }, 'f', v.length); }
+  const { rows } = await db.query(
+    `SELECT f.licitacao_id, f.apelido, f.status, o.sigla, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.modalidade, l.numero,
+            l.objeto, l.data_abertura, l.data_encerramento, ec.razao_social AS cnpj
+       FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
+       LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
+       LEFT JOIN empresa_cnpjs ec ON ec.id = f.cnpj_id
+      WHERE f.company_id = $1 ${filtro}
+      ORDER BY f.updated_at DESC LIMIT 400`, v);
+  const ts = termos(pergunta);
+  const agora = Date.now();
+  const ativo = (r) => ['em_analise', 'vai_participar', 'proposta_enviada'].includes(r.status);
+  const quando = (r) => (r.data_encerramento ? new Date(r.data_encerramento).getTime() : null);
+  const lista = rows.map((r) => ({ r, p: pontos(r, ts) })).sort((a, b) => {
+    if (a.p !== b.p) return b.p - a.p;
+    if (ativo(a.r) !== ativo(b.r)) return ativo(a.r) ? -1 : 1;
+    const qa = quando(a.r); const qb = quando(b.r);
+    const fa = qa !== null && qa >= agora - 86400000; const fb = qb !== null && qb >= agora - 86400000; // ainda vem (ou foi ontem)
+    if (fa !== fb) return fa ? -1 : 1;
+    if (qa === null || qb === null) return qa === null ? 1 : -1;
+    return fa ? qa - qb : qb - qa;
+  });
+  return lista.slice(0, MAX_ACOMP).map(({ r }) => {
+    const o = {
+      id: Number(r.licitacao_id), link: `/licitacoes/${r.licitacao_id}`, apelido: r.apelido || undefined, sigla_orgao: r.sigla || undefined,
+      orgao: r.orgao_nome || undefined, local: [r.municipio, r.uf].filter(Boolean).join('/') || undefined,
+      modalidade: r.modalidade || undefined, numero: r.numero || undefined, objeto: String(r.objeto || '').slice(0, 160) || undefined,
+      situacao: SITUACOES[r.status] || r.status, cnpj: r.cnpj || undefined,
+      abertura_propostas: dataHoraBr(r.data_abertura) || undefined,
+      encerramento_propostas: dataHoraBr(r.data_encerramento) || undefined,
+    };
+    const q = quando(r);
+    if (q !== null && q < agora) o.prazo = 'já encerrado';
+    return o;
+  });
+}
+
 /** Retrato do trabalho atual do agente, para ele responder sobre fatos e não inventar. */
-async function retrato(companyId, codigo, user = null) {
+async function retrato(companyId, codigo, user = null, pergunta = '') {
   const mod = {
     alana: './agente-alana', machado: './agente-machado', precificador: './agente-precificador',
     juridico: './agente-juridico', vinicius: './agente-vinicius', gerente: './agente-gerente',
@@ -64,6 +139,13 @@ async function retrato(companyId, codigo, user = null) {
     itens = (itens || []).slice(0, 12).map(enxuto).filter((x) => Object.keys(x).length);
     if (itens.length) partes.push(`Itens em andamento (até 12): ${JSON.stringify(itens)}`);
   } catch { /* sem itens */ }
+  try {
+    const ac = await acompanhados(companyId, user, pergunta);
+    if (ac.length) {
+      partes.push(`Editais acompanhados pela empresa (até ${MAX_ACOMP}; os citados na pergunta vêm primeiro; datas e horas de Brasília; `
+        + `encerramento_propostas é o fim do envio de propostas, que no pregão eletrônico é também o início da sessão de disputa): ${JSON.stringify(ac)}`);
+    }
+  } catch { /* sem acompanhados */ }
   return partes.join('\n');
 }
 
@@ -73,6 +155,7 @@ function sistema(ag, ctx, user) {
     T.instrucao(ag),
     `Você está conversando com ${user.name} pelo chat do seu cartão no LicitaOK. Hoje é ${hoje}.`,
     'Responda em português do Brasil, curto e direto (no máximo uns 8 parágrafos curtos ou uma lista). Use só os dados abaixo e o que a pessoa disser; se não souber, diga que não sabe e onde a pessoa pode ver no LicitaOK.',
+    'A pessoa costuma chamar o edital pelo apelido (ex.: EMATER) ou pela sigla do órgão: procure nos campos apelido, sigla_orgao e orgao dos editais acompanhados, sem ligar para maiúsculas e acentos. Ao falar de horário, dê a data e a hora de Brasília e diga se o prazo já passou.',
     'Só fale dos editais que aparecem nos dados abaixo. Se a pessoa perguntar de outro edital acompanhado pela empresa, diga que não tem informação dele para ela (pode ser de uma empresa/CNPJ em que ela não está habilitada) e que o administrador libera o acesso em Usuários.',
     'Neste chat você não aprova, não envia e não altera nada: para agir, indique a tela do LicitaOK (ex.: /time/alana/pareceres) ou a pessoa parceira.',
     ag.parceiro ? `Sua pessoa parceira: ${ag.parceiro.name}.` : 'Você está sem pessoa parceira definida.',
@@ -106,7 +189,7 @@ async function conversar(companyId, codigo, user, texto) {
   if (uso.n >= LIMITE_DIA) throw Object.assign(new Error(`Limite de ${LIMITE_DIA} perguntas por dia aos agentes. Tente amanhã.`), { publico: true });
 
   const hist = await historico(companyId, codigo, user.id, MANTER);
-  const ctx = await retrato(companyId, codigo, user);
+  const ctx = await retrato(companyId, codigo, user, pergunta);
   const A = require('./assistente');
   const pedido = {
     model: modelo('chat_time'),
@@ -129,4 +212,4 @@ async function conversar(companyId, codigo, user, texto) {
   return resposta;
 }
 
-module.exports = { configurado, historico, limpar, conversar, retrato, mensagensEnxutas, sistema, MANTER, LIMITE_DIA };
+module.exports = { configurado, historico, limpar, conversar, retrato, acompanhados, mensagensEnxutas, sistema, termos, pontos, MANTER, LIMITE_DIA };

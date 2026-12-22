@@ -20,6 +20,9 @@ const db = require('./db');
 // Saída pelo Brasil: a mesma que o site abriu (VPN WireGuard em 127.0.0.1 ou proxy do secret).
 require('./sources/proxy-br').iniciarNoColetor();
 const sync = require('./sync');
+require('./componentes').iniciar({ coleta: true });
+require('./vitais').iniciar({ coleta: true }); // memória, CPU e exceções deste processo
+require('./desempenho').iniciar();
 
 // Testes: um módulo pode trocar conectores neste processo (COLETOR_TESTE_MODULO=caminho).
 if (process.env.COLETOR_TESTE_MODULO) require(process.env.COLETOR_TESTE_MODULO);

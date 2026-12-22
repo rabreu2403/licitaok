@@ -1,0 +1,149 @@
+<%- include('partials/header', { titulo: 'Desempenho' }) %>
+<%
+  const inteiro = (v) => Math.round(Number(v || 0)).toLocaleString('pt-BR');
+  const pct = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%');
+  const mb = (v) => (v == null ? '—' : inteiro(v) + ' MB');
+  const SIT = { ok: ['ok', 'Bom'], atencao: ['warn', 'Atenção'], critico: ['danger', 'Crítico'], poucos: ['muted', 'Poucas medidas'], sem_dados: ['muted', 'Sem medidas'] };
+  const v = r.vitais, u = v.ultima, s = v.serie, LIM = v.limites, P = r.periodos[r.periodo];
+  const maximo = (c) => { const l = s.map((x) => x[c]).filter((x) => x != null).map(Number); return l.length ? Math.max(...l) : null; };
+  const soma = (c) => s.reduce((t, x) => t + Number(x[c] || 0), 0);
+  const nivel = (x, a, c) => (x == null ? 'sem_dados' : x >= c ? 'critico' : x >= a ? 'atencao' : 'ok');
+  const serie = (c) => s.map((x) => ({ em: x.em, valor: x[c] == null ? null : Number(x[c]) }));
+  const req = soma('requisicoes'), e5 = soma('erros_5xx');
+  const minutos = s.reduce((t, x) => t + (x.minutos || 0), 0);
+  const excecoes = v.alertas.filter((a) => a.tipo === 'excecao').length;
+  const abertos = v.alertas.filter((a) => !a.fim);
+  const pilares = [
+    { nome: 'Latência e vazão', valor: v.latencia ? tempo(v.latencia.p95) : '—', legenda: '95% das respostas em até esse tempo',
+      sit: v.latencia && v.latencia.n >= 3 ? nivel(v.latencia.p95, ...LIM.latencia_ms) : 'sem_dados', dados: serie('latencia'), formato: tempo, limite: LIM.latencia_ms[0],
+      linhas: [['Requisições', inteiro(req)], ['Vazão média', minutos ? (req / minutos / 60).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' por segundo' : '—'], ['Pico em um minuto', inteiro(maximo('req_pico'))]] },
+    { nome: 'Event loop', valor: tempo(maximo('atraso_p99')), legenda: 'maior atraso (p99 de cada minuto)',
+      sit: nivel(maximo('atraso_p99'), ...LIM.atraso_ms), dados: serie('atraso_p99'), formato: tempo, limite: LIM.atraso_ms[0],
+      linhas: [['Agora', u ? tempo(u.atraso_p99) : '—'], ['Maior parada', tempo(maximo('atraso_max'))], ['Maior pausa de limpeza (GC)', tempo(maximo('gc_max'))]] },
+    { nome: 'Memória', valor: u ? mb(u.heap_mb) : '—', legenda: `heap usado agora, de ${mb(v.heapLimiteMb)}`,
+      sit: abertos.some((a) => a.tipo === 'vazamento') ? 'atencao' : nivel(maximo('heap_max'), v.heapLimiteMb * 0.7, v.heapLimiteMb * LIM.heap_pct / 100), dados: serie('heap_max'), formato: mb, limite: v.heapLimiteMb * LIM.heap_pct / 100,
+      linhas: [['RSS agora (total do processo)', u ? mb(u.rss_mb) : '—'], ['Maior RSS', mb(maximo('rss_max'))], ['Maior heap', mb(maximo('heap_max'))]] },
+    { nome: 'CPU', valor: u ? pct(u.cpu_pct) : '—', legenda: `do processo agora, sobre ${v.nucleos} núcleo${v.nucleos > 1 ? 's' : ''}`,
+      sit: abertos.some((a) => a.tipo === 'cpu' || a.tipo === 'thread') ? 'critico' : nivel(maximo('cpu_max'), LIM.cpu_pct, 101), dados: serie('cpu_max'), formato: pct, limite: LIM.cpu_pct,
+      linhas: [['Maior no período', pct(maximo('cpu_max'))], ['Thread principal agora', u ? pct(u.thread_pct) : '—'], ['Thread principal, maior', pct(maximo('thread_max'))]] },
+    { nome: 'Erros', valor: inteiro(e5), legenda: 'respostas HTTP 5xx',
+      sit: !minutos ? 'sem_dados' : excecoes ? 'critico' : e5 >= LIM.erros_min && e5 / req >= 0.05 ? 'critico' : e5 ? 'atencao' : 'ok', dados: serie('erros_5xx'), formato: (x) => inteiro(x) + ' erro(s)', limite: null,
+      linhas: [['Taxa de erro', req ? pct(e5 / req * 100) : '—'], ['Exceções não tratadas', inteiro(excecoes)]] },
+  ];
+  const t = (c, ms) => (c.contagem ? '—' : tempo(ms));
+  const g0 = r.postgres, t0 = g0.total, PL = g0.limites;
+  const banco = r.grupos.flatMap((g) => g.componentes).find((c) => c.id === 'banco');
+  const seriePg = (c) => g0.serie.map((x) => ({ em: x.em, valor: x[c] == null ? null : Number(x[c]) }));
+  const tam = (b) => (b == null ? '—' : b >= 1024 ** 3 ? (b / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' GB' : inteiro(b / 1024 ** 2) + ' MB');
+  const seg = (x) => (x == null ? '—' : tempo(x * 1000));
+  const cartoesPg = [
+    { nome: 'Tempo das consultas', valor: tempo(banco.p95), legenda: '95% das consultas em até esse tempo', sit: banco.situacao,
+      dados: banco.serie.map((x) => ({ em: x.em, valor: x.p95 })), formato: tempo, limite: banco.limites[0],
+      linhas: [['Transações por minuto', t0.transacoes != null ? inteiro(t0.transacoes / t0.minutos) : '—'], ['Consulta mais longa', seg(t0.mais_longa_s)], ['Consultas com erro', inteiro(banco.erros)]] },
+    { nome: 'Uso do cache', valor: pct(t0.cache_pct), legenda: 'leituras atendidas pela memória, sem ir ao disco', sit: t0.cache_pct == null ? 'sem_dados' : t0.cache_pct < PL.cache_pct ? 'atencao' : 'ok',
+      dados: seriePg('cache_pct'), formato: pct, limite: null,
+      linhas: [['Recomendado', `${PL.cache_pct}% ou mais`], ['Arquivos temporários', tam(t0.temp_bytes)]] },
+    { nome: 'Conexões', valor: t0.conexoes == null ? '—' : inteiro(t0.conexoes), legenda: `maior número ao mesmo tempo, de ${t0.maximo || '—'}`, sit: nivel(t0.conexoes, t0.maximo * 0.6, t0.maximo * PL.conexoes_pct / 100),
+      dados: seriePg('conexoes'), formato: inteiro, limite: t0.maximo ? t0.maximo * PL.conexoes_pct / 100 : null,
+      linhas: [['Trabalhando ao mesmo tempo', t0.ativas == null ? '—' : inteiro(t0.ativas)]] },
+    { nome: 'Travas', valor: t0.esperando == null ? '—' : inteiro(t0.esperando), legenda: 'maior número de consultas esperando outra terminar', sit: t0.esperando == null ? 'sem_dados' : t0.deadlocks ? 'atencao' : 'ok',
+      dados: seriePg('esperando'), formato: inteiro, limite: null,
+      linhas: [['Deadlocks', inteiro(t0.deadlocks)], ['Transações desfeitas', inteiro(t0.desfeitas)]] },
+  ];
+%>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<div class="desemp-topo">
+  <p>Tempo de resposta, memória, CPU, banco e erros do LicitaOK, por componente. Medido a cada minuto e guardado por 35 dias.
+    <% if (r.desde) { %><small>Medindo desde <%= dataHora(r.desde) %>.</small><% } %></p>
+  <nav class="abas" aria-label="Período"><% for (const [k, p] of Object.entries(r.periodos)) { %><a href="/plataforma/desempenho?periodo=<%= k %>" class="<%= k === r.periodo ? 'on' : '' %>"><%= p.nome %></a><% } %></nav>
+</div>
+
+<section class="card" id="alertas">
+  <h2>Alertas</h2>
+  <% if (!abertos.length) { %><p><span class="tag ok">Tudo normal</span> Nenhum alerta aberto agora.</p><% } %>
+  <% for (const a of abertos) { %><p><span class="tag <%= SIT[a.nivel][0] %>"><%= SIT[a.nivel][1] %></span> <strong><%= a.titulo %></strong> desde <%= dataHora(a.inicio) %>. <%= a.detalhe %></p><% } %>
+  <% if (r.atencao.length) { %><p>Componentes fora do normal no período:
+    <% r.atencao.forEach((c, i) => { %><%= i ? ', ' : '' %><a href="#c-<%= c.id %>"><%= c.nome %></a><% }) %>.</p><% } %>
+  <% const fechados = v.alertas.filter((a) => a.fim); if (fechados.length) { %>
+  <details><summary>Alertas encerrados no período (<%= fechados.length %>)</summary>
+    <table class="tabela"><thead><tr><th>Alerta</th><th>Início</th><th>Fim</th><th>Detalhe</th></tr></thead><tbody>
+      <% for (const a of fechados) { %><tr><td><%= a.titulo %></td><td><%= dataHora(a.inicio) %></td><td><%= dataHora(a.fim) %></td><td><%= a.detalhe %></td></tr><% } %>
+    </tbody></table></details><% } %>
+  <details><summary>Quando um alerta abre</summary>
+    <ul>
+      <li>Respostas lentas: 95% das respostas de 10 minutos acima de <%= tempo(LIM.latencia_ms[0]) %> (crítico acima de <%= tempo(LIM.latencia_ms[1]) %>).</li>
+      <li>Event loop: atraso acima de <%= LIM.atraso_ms[0] %> ms em 3 dos últimos 5 minutos.</li>
+      <li>Memória: heap acima de <%= LIM.heap_pct %>% do limite, ou mínimo de memória subindo por <%= LIM.vazamento_horas %> horas seguidas (possível vazamento).</li>
+      <li>CPU: processo ou thread principal acima de <%= LIM.cpu_pct %>% por <%= LIM.minutos_cpu %> minutos seguidos.</li>
+      <li>Erros: <%= LIM.erros_min %> ou mais respostas 5xx em 10 minutos, com <%= LIM.erros_pct %>% ou mais do total; ou qualquer exceção não tratada.</li>
+      <li>Postgres: conexões acima de <%= PL.conexoes_pct %>% do máximo, consultas travadas por 3 minutos, consulta com mais de <%= PL.consulta_s / 60 %> minutos ou deadlock.</li>
+    </ul>
+    <p>O alerta aberto aparece como "!" no menu Plataforma e fecha sozinho depois de 5 minutos normais.</p></details>
+  <form method="post" action="/plataforma/desempenho" class="desemp-email">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label><input type="checkbox" name="alerta_email" <%= v.alertaEmail ? 'checked' : '' %>> Enviar também por e-mail aos administradores da plataforma</label>
+    <button class="btn sec">Salvar</button>
+    <% if (!v.emailConfigurado) { %><small class="muted">O envio de e-mail ainda não está configurado.</small><% } %>
+  </form>
+</section>
+
+<h2>JavaScript no servidor (Node.js)</h2>
+<div class="vitais">
+  <% for (const p of pilares) { %><%- include('partials/cartao-vital', { p, SIT }) %><% } %>
+</div>
+<p class="muted"><small>Cada barra é <%= P.rotulo === 'hora' ? 'uma hora' : P.rotulo === 'dia' ? 'um dia' : P.rotulo %>, com o pior valor do intervalo; a linha tracejada é o limite do alerta.
+  <% if (v.coleta.length) { const c = v.coleta; %>O processo da coleta roda separado: CPU até <%= pct(Math.max(...c.map((x) => Number(x.cpu_max)))) %>, memória até <%= mb(Math.max(...c.map((x) => x.rss_max))) %> no período.<% } %></small></p>
+
+<h2>Postgres</h2>
+<div class="vitais">
+  <% for (const p of cartoesPg) { %><%- include('partials/cartao-vital', { p, SIT }) %><% } %>
+</div>
+<details class="card"><summary><strong>Tabelas mais lidas</strong><% const comNota = g0.tabelas.filter((t) => t.notas.length); if (comNota.length) { %> <span class="tag warn"><%= comNota.length %> para olhar</span><% } %></summary>
+  <p class="muted">Contadores do próprio Postgres desde a última vez que ele zerou as estatísticas. "Lida inteira" em tabela grande costuma indicar falta de índice; linhas mortas são sobras de alterações que a limpeza automática ainda não tirou.</p>
+  <div class="tabela-rolagem"><table class="tabela">
+    <thead><tr><th>Tabela</th><th>Tamanho</th><th>Linhas</th><th>Lida inteira</th><th>Linhas por leitura</th><th>Lida por índice</th><th>Linhas mortas</th><th>Última limpeza</th><th></th></tr></thead>
+    <tbody><% for (const t of g0.tabelas) { %><tr><td><%= t.tabela %></td><td><%= tam(t.bytes) %></td><td><%= inteiro(t.linhas) %></td><td><%= inteiro(t.inteiras) %></td><td><%= inteiro(t.lidas_por_vez) %></td><td><%= inteiro(t.por_indice) %></td><td><%= inteiro(t.mortas) %></td><td><%= dataHora(t.limpeza) %></td><td><% for (const n of t.notas) { %><span class="tag warn"><%= n %></span> <% } %></td></tr><% } %></tbody>
+  </table></div>
+</details>
+
+<% for (const g of r.grupos) { %>
+<h2><%= g.nome %></h2>
+<% if (g.sobre) { %><p class="muted"><%= g.sobre %></p><% } %>
+<div class="comps">
+  <div class="comp-linha comp-cab" aria-hidden="true"><span>Componente</span><span>Situação</span><span>95% em até</span><span>Média</span><span>Pior</span><span>Usos</span><span>Erros</span><span>Evolução</span></div>
+  <% for (const c of g.componentes) { %>
+  <details id="c-<%= c.id %>" class="comp">
+    <summary class="comp-linha">
+      <span class="comp-nome"><%= c.nome %></span>
+      <span><b class="tag <%= SIT[c.situacao][0] %>"><%= SIT[c.situacao][1] %></b></span>
+      <span data-r="95% em até"><%= t(c, c.p95) %></span><span data-r="Média"><%= t(c, c.media) %></span><span data-r="Pior"><%= t(c, c.max) %></span>
+      <span data-r="Usos"><%= inteiro(c.n) %></span><span data-r="Erros"><%= inteiro(c.erros) %></span>
+      <span class="comp-graf"><% if (c.n && !c.contagem) { %><%- include('partials/grafico-tempo', { dados: c.serie.map((x) => ({ em: x.em, valor: x.p95 })), formato: tempo, limite: null, rotulo: c.nome, altura: 28 }) %><% } %></span>
+    </summary>
+    <div class="comp-det">
+      <p><%= c.sobre || '' %><% if (!c.contagem) { %> Bom: até <%= tempo(c.limites[0]) %>. <%= c.externo ? 'Atenção' : 'Crítico' %>: acima de <%= tempo(c.limites[c.externo ? 0 : 1]) %>.<% } %></p>
+      <% if (c.itens.length) { %>
+      <div class="tabela-rolagem"><table class="tabela">
+        <thead><tr><th>Item</th><th>95% em até</th><th>Média</th><th>Pior</th><th>Usos</th><th>Erros</th><th>Situação</th></tr></thead>
+        <tbody><% for (const i of c.itens.slice(0, 40)) { %><tr><td><%= i.nome %></td><td><%= t(c, i.p95) %></td><td><%= t(c, i.media) %></td><td><%= t(c, i.max) %></td><td><%= inteiro(i.n) %></td><td><%= inteiro(i.erros) %></td><td><span class="tag <%= SIT[i.situacao][0] %>"><%= SIT[i.situacao][1] %></span></td></tr><% } %></tbody>
+      </table></div>
+      <% if (c.itens.length > 40) { %><p><small>Mostrando os 40 mais lentos de <%= c.itens.length %>.</small></p><% } %>
+      <% } else { %><p class="muted">Sem medidas neste período.</p><% } %>
+    </div>
+  </details>
+  <% } %>
+</div>
+<% } %>
+
+<section class="card">
+  <h2>Agora</h2>
+  <p>No ar desde <%= dataHora(agora.no_ar_desde) %>. Conexões com o banco: <%= agora.agora.banco ? `${agora.agora.banco.conexoes - agora.agora.banco.livres} em uso de ${agora.agora.banco.maximo}` + (agora.agora.banco.esperando ? `, ${agora.agora.banco.esperando} esperando` : '') : '—' %>.</p>
+  <p>Tarefas em segundo plano: <% if (!agora.agora.tarefas.length) { %>nenhuma.<% } else { %><%= agora.agora.tarefas.map((t) => t.nome).join(', ') %>.<% } %></p>
+  <% if (agora.paginas_lentas_ultima_hora.length) { %>
+  <h3>Respostas mais lentas da última hora</h3>
+  <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Quando</th><th>Endereço</th><th>Tempo</th></tr></thead>
+    <tbody><% for (const l of agora.paginas_lentas_ultima_hora.slice(0, 10)) { %><tr><td><%= dataHora(l.em) %></td><td><%= l.metodo === 'GET' ? '' : 'Ação ' %><%= l.caminho %></td><td><%= tempo(l.ms) %></td></tr><% } %></tbody></table></div>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

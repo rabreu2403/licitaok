@@ -68,6 +68,7 @@ const licitacoesRotas = require('./routes/licitacoes');
 app.use(licitacoesRotas.contador);
 app.use(require('./inpi').contador);
 app.use(require('./saude-fontes').contador);
+app.use(require('./vitais').contador);
 
 app.get('/saude', (req, res) => res.json({ ok: true }));
 app.use(require('./routes/auth'));
@@ -126,6 +127,8 @@ app.use((err, req, res, next) => {
   pronto = true;
   if (diag.situacao().ativa) diag.prepararPapel(); // papel só de leitura da API de diagnóstico (não trava a subida)
   console.log(`LicitaOK rodando na porta ${config.port}`);
+  require('./componentes').iniciar(); // monitor de desempenho por componente (Plataforma > Desempenho)
+  require('./vitais').iniciar(); // latência, memória, CPU, erros e alertas
   startScheduler();
   require('./whatsapp-web').iniciarSeHouverSessao();
   require('./notificacoes').iniciarLembretes();

@@ -57,6 +57,8 @@ async function enviar({ para, assunto, html: corpo, texto, tipo = null }) {
     await registrar(para, assunto, tipo, 'nao_configurado');
     return { ok: false, status: 'nao_configurado' };
   }
+  const t0 = performance.now();
+  const medida = (erro) => require('./componentes').registrar('email', tipo ? `E-mail: ${tipo.replace(/_/g, ' ')}` : 'E-mail', performance.now() - t0, erro);
   try {
     const r = await fetch(process.env.EMAIL_API_URL || 'https://api.resend.com/emails', {
       method: 'POST',
@@ -64,6 +66,7 @@ async function enviar({ para, assunto, html: corpo, texto, tipo = null }) {
       body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [para], subject: assunto, html: corpo, text: texto }),
       signal: AbortSignal.timeout(15000),
     });
+    medida(!r.ok);
     if (!r.ok) {
       const msg = `${r.status} ${(await r.text()).slice(0, 300)}`;
       console.error('[email] falha:', msg);
@@ -73,6 +76,7 @@ async function enviar({ para, assunto, html: corpo, texto, tipo = null }) {
     await registrar(para, assunto, tipo, 'enviado');
     return { ok: true, status: 'enviado' };
   } catch (e) {
+    medida(true);
     console.error('[email] falha:', e.message);
     await registrar(para, assunto, tipo, 'erro', e.message);
     return { ok: false, status: 'erro', erro: e.message };

@@ -557,9 +557,12 @@ router.post('/filtros/:id/excluir', requireLogin, async (req, res, next) => {
 // Catálogo Inteligente localizado, mas sem produto/serviço confirmado; ou parecido pelo filtro por significado.
 // É a aba do meio da tela Licitações, entre "A avaliar" e "Acompanhando" (pedido do Roberto, 2026-12-20).
 // ---------------------------------------------------------------------------------------------
-const DUVIDA_ESPECIAL_SQL = `a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
+// Edital já no Acompanhamento (em qualquer situação, inclusive "descartada") não está mais em dúvida: já foi decidido,
+// como na aba "A avaliar" (2026-12-21: um edital descartado aparecia aqui "100% parecido" com a própria republicação).
+const NAO_ACOMPANHADO_SQL = 'NOT EXISTS (SELECT 1 FROM favoritos fx WHERE fx.licitacao_id = l.id AND fx.company_id = $1)';
+const DUVIDA_ESPECIAL_SQL = `a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)`;
-const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
+const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = s.company_id AND b.nota >= 3)
           AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id AND i.cnpj_id = s.cnpj_id)`;
 const ABERTA_SQL = `AND ${require('../situacao-edital').abertaSql('l')}`;

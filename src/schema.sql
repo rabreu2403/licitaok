@@ -1359,6 +1359,74 @@ DROP FUNCTION IF EXISTS licitaok_numeros_ano(text);
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS numeros_ano TEXT[];
 CREATE INDEX IF NOT EXISTS licitacoes_numeros_ano_gin ON licitacoes USING GIN (numeros_ano);
 
+-- Monitor de desempenho por componente (Plataforma > Desempenho, src/componentes.js): uma linha por componente,
+-- item e quarto de hora. f0..f15 = quantas medidas caíram em cada faixa de tempo (FAIXAS em src/componentes.js).
+-- Guarda 35 dias; não tem dados de usuários (só nomes de rota, tabela e atividade).
+CREATE TABLE IF NOT EXISTS desempenho_componentes (
+  em          TIMESTAMPTZ NOT NULL,
+  componente  TEXT NOT NULL,
+  item        TEXT NOT NULL,
+  n           INTEGER NOT NULL DEFAULT 0,
+  erros       INTEGER NOT NULL DEFAULT 0,
+  soma_ms     DOUBLE PRECISION NOT NULL DEFAULT 0,
+  max_ms      DOUBLE PRECISION NOT NULL DEFAULT 0,
+  f0 INTEGER NOT NULL DEFAULT 0, f1 INTEGER NOT NULL DEFAULT 0, f2 INTEGER NOT NULL DEFAULT 0, f3 INTEGER NOT NULL DEFAULT 0,
+  f4 INTEGER NOT NULL DEFAULT 0, f5 INTEGER NOT NULL DEFAULT 0, f6 INTEGER NOT NULL DEFAULT 0, f7 INTEGER NOT NULL DEFAULT 0,
+  f8 INTEGER NOT NULL DEFAULT 0, f9 INTEGER NOT NULL DEFAULT 0, f10 INTEGER NOT NULL DEFAULT 0, f11 INTEGER NOT NULL DEFAULT 0,
+  f12 INTEGER NOT NULL DEFAULT 0, f13 INTEGER NOT NULL DEFAULT 0, f14 INTEGER NOT NULL DEFAULT 0, f15 INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (em, componente, item)
+);
+-- Sinais vitais do Node.js, um registro por minuto e processo (site ou coleta), por 35 dias (src/vitais.js).
+CREATE TABLE IF NOT EXISTS desempenho_minutos (
+  em            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  processo      TEXT NOT NULL,
+  requisicoes   INTEGER NOT NULL DEFAULT 0,
+  erros_5xx     INTEGER NOT NULL DEFAULT 0,
+  latencia_p95  REAL,
+  atraso_p99    REAL,
+  atraso_max    REAL,
+  cpu_pct       REAL,          -- do processo, sobre todos os núcleos
+  thread_pct    REAL,          -- ocupação da thread principal
+  rss_mb        INTEGER,
+  heap_mb       INTEGER,
+  gc_ms         REAL,
+  gc_max_ms     REAL
+);
+CREATE INDEX IF NOT EXISTS desempenho_minutos_em_idx ON desempenho_minutos (em);
+-- Alertas de desempenho: fim vazio = ainda acontecendo.
+CREATE TABLE IF NOT EXISTS desempenho_alertas (
+  id       BIGSERIAL PRIMARY KEY,
+  tipo     TEXT NOT NULL,
+  nivel    TEXT NOT NULL,      -- atencao | critico
+  detalhe  TEXT NOT NULL,
+  inicio   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  fim      TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS desempenho_alertas_inicio_idx ON desempenho_alertas (inicio DESC);
+CREATE TABLE IF NOT EXISTS desempenho_config (
+  id              INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  alerta_email    BOOLEAN NOT NULL DEFAULT false,
+  atualizado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_por  INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+INSERT INTO desempenho_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+-- Saúde do Postgres, um registro por minuto, por 35 dias (src/postgres-saude.js). Contadores = diferença no minuto.
+CREATE TABLE IF NOT EXISTS desempenho_postgres (
+  em            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  conexoes      INTEGER,
+  maximo        INTEGER,
+  ativas        INTEGER,
+  esperando     INTEGER,        -- consultas esperando uma trava
+  mais_longa_s  REAL,
+  transacoes    DOUBLE PRECISION,
+  desfeitas     DOUBLE PRECISION,
+  blocos_cache  DOUBLE PRECISION,
+  blocos_disco  DOUBLE PRECISION,
+  deadlocks     DOUBLE PRECISION,
+  temp_bytes    DOUBLE PRECISION
+);
+CREATE INDEX IF NOT EXISTS desempenho_postgres_em_idx ON desempenho_postgres (em);
+
 -- Edital republicado (src/situacao-edital.js): o órgão publicou outro com o mesmo processo e objeto (21/12/2026).
 -- Sem chave estrangeira de propósito: a limpeza da base (Base de Dados) apaga editais antigos sem tocar nesta coluna.
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS republicada_por BIGINT;

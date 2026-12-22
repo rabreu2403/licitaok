@@ -233,7 +233,7 @@ async function chamar(messages) {
     return await assistente.criarMensagem({
       model: assistente.MODELO, max_tokens: 16000, system: SISTEMA, tools, messages,
       output_config: { effort: ESFORCO }, cache_control: { type: 'ephemeral' },
-    });
+    }, { origem: 'mapeamento' });
   } catch (e) {
     const Anthropic = require('@anthropic-ai/sdk');
     if (!semBuscaWeb && e instanceof Anthropic.BadRequestError && /web_search/i.test(e.message)) {

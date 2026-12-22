@@ -357,6 +357,34 @@ MIGRACOES['2026-12-20-numeros-ano'] = async () => {
   return `${total} edital(is) com o número N/ANO preenchido`;
 };
 
+// O PNCP e o Compras.gov mandam data e hora sem fuso ("2026-12-21T09:00"), no horário de Brasília. O servidor roda em UTC,
+// então essas horas eram gravadas 3 h adiantadas e apareciam 3 h mais cedo (09:00 virava 06:00). toDate (sources/http.js)
+// agora lê como Brasília; aqui corrigem-se os editais já gravados, só onde o valor gravado é exatamente a leitura antiga.
+MIGRACOES['2026-12-21-datas-sem-fuso-sao-brasilia'] = async () => {
+  const SEM_FUSO = '^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$';
+  const COLUNAS = {
+    data_publicacao: ['dataPublicacaoPncp', 'dataInclusaoPncp', 'dataInclusao'],
+    data_abertura: ['dataAberturaPropostaPncp', 'dataAberturaProposta'],
+    data_encerramento: ['dataEncerramentoPropostaPncp', 'dataEncerramentoProposta'],
+  };
+  const { rows: [{ max }] } = await db.query('SELECT coalesce(max(id), 0) AS max FROM licitacoes');
+  const total = {};
+  for (const [col, chaves] of Object.entries(COLUNAS)) {
+    const v = `coalesce(${chaves.map((k) => `nullif(raw->>'${k}', '')`).join(', ')})`;
+    total[col] = 0;
+    for (let de = 0; de <= Number(max); de += 5000) {
+      try {
+        const r = await db.query(
+          `UPDATE licitacoes SET ${col} = (${v})::timestamp AT TIME ZONE 'America/Sao_Paulo'
+            WHERE id > $1 AND id <= $1 + 5000 AND raw IS NOT NULL AND ${v} ~ $2
+              AND ${col} = (${v})::timestamp AT TIME ZONE 'UTC'`, [de, SEM_FUSO]);
+        total[col] += r.rowCount;
+      } catch (e) { console.error(`[migracao datas] ${col} ids ${de + 1}-${de + 5000}: ${e.message}`); } // data inválida no raw: pula o lote
+    }
+  }
+  return Object.entries(total).map(([c, n]) => `${c}: ${n}`).join(', ');
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

@@ -10,6 +10,12 @@ const { requireLogin, requirePlatformAdmin, flash } = require('../middleware');
 const router = express.Router();
 router.use('/plataforma', requireLogin, requirePlatformAdmin);
 
+// Medidas do navegador de qualquer usuário logado (public/medir-navegador.js), para Plataforma > Desempenho.
+router.post('/desempenho/navegador', (req, res) => {
+  if (req.user) require('../componentes').registrarNavegador(req.body);
+  res.status(204).end();
+});
+
 const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -261,6 +267,23 @@ router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
     } catch (e) { logs.push(`ERRO: ${e.message}`); }
     req.session.previa = { fonte: f.nome, logs: logs.slice(0, 20), itens: itens.slice(0, 5).map((i) => ({ objeto: (i.objeto || '').slice(0, 300), orgao: i.orgao_nome, uf: i.uf, link: i.link })) };
     res.redirect('/plataforma/fontes#teste');
+  } catch (e) { next(e); }
+});
+
+// ---------- Desempenho: monitor por componente (src/componentes.js) ----------
+router.get('/plataforma/desempenho', async (req, res, next) => {
+  try {
+    const componentes = require('../componentes');
+    res.render('desempenho', { r: await componentes.painel(String(req.query.periodo || '24h')), agora: require('../desempenho').situacao(), tempo: componentes.tempo });
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/desempenho', async (req, res, next) => {
+  try {
+    const ligar = req.body.alerta_email === 'on';
+    await require('../vitais').salvarConfig(ligar, req.user.id);
+    flash(req, 'ok', ligar ? 'Os alertas de desempenho também vão por e-mail aos administradores da plataforma.' : 'Os alertas de desempenho aparecem só no app.');
+    res.redirect('/plataforma/desempenho#alertas');
   } catch (e) { next(e); }
 });
 

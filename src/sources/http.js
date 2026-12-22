@@ -109,9 +109,13 @@ function addDays(d, n) {
   x.setDate(x.getDate() + n);
   return x;
 }
+// Data/hora sem fuso ("2026-12-21T09:00", "2026-12-21 09:00:00", "2026-12-21"), como mandam o PNCP e o Compras.gov,
+// está no horário de Brasília. Sem isso o servidor (em UTC) gravava 3 h a mais: 09:00 aparecia como 06:00.
+const SEM_FUSO = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/;
 function toDate(v) {
   if (!v) return null;
-  const d = new Date(v);
+  const m = typeof v === 'string' ? SEM_FUSO.exec(v.trim()) : null;
+  const d = m ? new Date(`${m[1]}T${m[2] || '00:00'}-03:00`) : new Date(v);
   return isNaN(d.getTime()) ? null : d;
 }
 function toNum(v) {

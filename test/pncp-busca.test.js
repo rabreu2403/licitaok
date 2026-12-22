@@ -32,9 +32,9 @@ test('item da busca vira o mesmo registro da API de consulta (mesma chave, mesma
   assert.equal(n.link_origem, null);
   assert.equal(n.processo, null);
   // Mesmo formato de data da API de consulta ("2025-12-15T07:00:00")
-  assert.equal(n.data_abertura.getTime(), new Date('2025-12-15T07:00:00').getTime());
-  assert.equal(n.data_encerramento.getTime(), new Date('2026-12-15T07:00:00').getTime());
-  assert.equal(n.data_publicacao.getTime(), new Date('2025-12-12T18:02:27').getTime());
+  assert.equal(n.data_abertura.getTime(), new Date('2025-12-15T07:00:00-03:00').getTime());
+  assert.equal(n.data_encerramento.getTime(), new Date('2026-12-15T07:00:00-03:00').getTime());
+  assert.equal(n.data_publicacao.getTime(), new Date('2025-12-12T18:02:27-03:00').getTime());
   // raw no formato da API de consulta, sem campos vazios (é somado ao raw que já existe)
   assert.equal(n.raw.orgaoEntidade.cnpj, '10693916000128');
   assert.equal(n.raw.sequencialCompra, 3);

@@ -888,6 +888,40 @@ span.ag-chave { cursor: default; }
 .secao-recolhivel[open] > summary::after { content: '▾'; }
 .secao-recolhivel[open] > summary { margin-bottom: .8rem; }
 
+/* Plataforma > Desempenho (src/componentes.js e src/vitais.js) */
+.desemp-topo { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1.5rem; flex-wrap: wrap; }
+.desemp-topo p { flex: 1 1 340px; margin: 0 0 1rem; }
+.desemp-email { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
+.vitais { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-bottom: .6rem; }
+.vitais .card { margin: 0; padding: 1.1rem 1.2rem; }
+.vital-topo { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.vital-topo h3 { margin: 0; font-size: 1rem; }
+.vital-valor { font-size: 1.9rem; line-height: 1.1; font-weight: 650; margin: .6rem 0 0; }
+.vital-legenda { color: var(--muted); font-size: .85rem; margin: .15rem 0 .8rem; }
+.vitais dl { margin: .7rem 0 0; font-size: .87rem; }
+.vitais dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem 0; }
+.vitais dt { color: var(--muted); } .vitais dd { margin: 0; font-variant-numeric: tabular-nums; }
+.grafico-tempo { display: block; width: 100%; border-bottom: 1px solid var(--borda); }
+.grafico-tempo .barra { fill: var(--verde); } .grafico-tempo .alvo { fill: transparent; }
+.grafico-tempo g:hover .alvo { fill: var(--creme2); }
+.grafico-tempo .limite { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.grafico-vazio { color: var(--muted); font-size: .85rem; min-height: 60px; }
+.comps { border: 1px solid var(--borda); border-radius: var(--raio); background: var(--card); overflow: hidden; margin-bottom: 1.6rem; }
+.comp-linha { display: grid; grid-template-columns: minmax(170px, 2fr) 125px 90px 80px 90px 70px 55px minmax(90px, 1.2fr); gap: .7rem; align-items: center; padding: .7rem 1.1rem; font-variant-numeric: tabular-nums; }
+.comp-cab { color: var(--muted); font-size: .8rem; }
+.comp { border-top: 1px solid var(--borda); }
+.comp > summary { cursor: pointer; list-style: none; } .comp > summary::-webkit-details-marker { display: none; }
+.comp > summary:hover, .comp[open] > summary { background: var(--creme2); }
+.comp-nome { font-weight: 600; } .comp-nome::before { content: '▸'; color: var(--muted); display: inline-block; width: 1.1em; } .comp[open] .comp-nome::before { content: '▾'; }
+.comp-det { padding: .8rem 1.1rem 1rem; }
+@media (max-width: 800px) {
+  .comp-cab { display: none; }
+  .comp-linha { grid-template-columns: repeat(3, 1fr); }
+  .comp-nome { grid-column: 1 / 3; } .comp-graf { display: none; }
+  .comp-linha [data-r]::before { content: attr(data-r); display: block; color: var(--muted); font-size: .75rem; }
+}
+.desemp-email label { display: flex; flex-direction: row; align-items: center; gap: .5rem; margin: 0; } .desemp-email input { width: auto; margin: 0; }
+
 /* Edital revogado, anulado, cancelado ou republicado (src/situacao-edital.js) */
 .aviso-situacao { border-left: 4px solid var(--danger); color: var(--danger); padding: 10px 14px; margin: 8px 0; }
 .aviso-situacao a { font-weight: 600; }

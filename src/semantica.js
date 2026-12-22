@@ -7,7 +7,7 @@
  * Os vetores ficam em BYTEA (sem extensão do PostgreSQL) e a comparação é feita aqui, no Node.
  *
  * Etapa 2: nota por significado com âncoras de cada CNPJ, sem treinar modelo:
- *   - positivas: editais acompanhados, itens confirmados do Catálogo Inteligente e casos de sucesso;
+ *   - positivas: editais acompanhados (menos os descartados, que não contam para nenhum lado), itens confirmados do Catálogo Inteligente e casos de sucesso;
  *   - negativas: editais marcados "sem relevância" e os comentários dessas marcações ("não vendemos licença").
  * Semelhança = maior semelhança com uma positiva; contrária = maior semelhança com uma negativa. O edital é
  * apontado quando a semelhança passa do limiar do CNPJ e fica acima da contrária. O limiar é calibrado com as
@@ -22,7 +22,7 @@ const db = require('./db');
 const MODELO = process.env.VOYAGE_MODELO || 'voyage-4-lite';
 const DIM = 512;
 const URL_VOYAGE = 'https://api.voyageai.com/v1/embeddings';
-const VERSAO = 1; // muda a assinatura das âncoras (recalcula tudo) quando a regra mudar
+const VERSAO = 2; // 2: acompanhamento "descartado" deixou de contar como referência positiva. Muda a assinatura das âncoras (recalcula tudo) quando a regra mudar
 const LIMIAR_PADRAO = 0.75; // sem marcações suficientes para calibrar
 const LIMIAR_MIN = 0.55;
 const LIMIAR_MAX = 0.92;
@@ -127,7 +127,7 @@ async function vetorizarEditais({ log = () => {}, prazoMs = 4 * 60_000, limite =
                   OR EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id)) DESC, l.id DESC
         LIMIT $1`, [Math.min(LOTE_API, limite - feitos), MODELO]);
     if (!rows.length) break;
-    const vetores = await vetorizar(rows.map(textoEdital), { fetch });
+    const vetores = await require('./componentes').medir('ia', 'vetores', () => vetorizar(rows.map(textoEdital), { fetch }));
     await db.query(
       `INSERT INTO licitacoes_vetor (licitacao_id, modelo, vetor)
        SELECT x.id, $2, decode(x.v, 'base64') FROM jsonb_to_recordset($1::jsonb) AS x(id bigint, v text)
@@ -181,7 +181,8 @@ async function ancoras(cnpj, { fetch, soCache = false } = {}) {
   const { rows: fav } = await db.query(
     `SELECT f.licitacao_id, f.apelido, l.objeto, v.vetor FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
        LEFT JOIN licitacoes_vetor v ON v.licitacao_id = f.licitacao_id AND v.modelo = $4
-      WHERE f.company_id = $1 AND (f.cnpj_id = $2 OR (f.cnpj_id IS NULL AND $3::int = 1))`, [cnpj.company_id, cnpj.id, qtd, MODELO]);
+      WHERE f.company_id = $1 AND (f.cnpj_id = $2 OR (f.cnpj_id IS NULL AND $3::int = 1))
+        AND f.status <> 'descartada'`, [cnpj.company_id, cnpj.id, qtd, MODELO]);
   const { rows: itens } = await db.query(
     "SELECT id, nome, sinonimos FROM catalogo_itens WHERE cnpj_id = $1 AND status = 'confirmado'", [cnpj.id]);
   const { rows: casos } = await db.query('SELECT id, titulo, objeto FROM catalogo_casos WHERE cnpj_id = $1 AND ativo', [cnpj.id]);
