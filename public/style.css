@@ -120,6 +120,10 @@ details > summary { cursor: pointer; }
 button.rodando { cursor: progress; }
 button.rodando::after, .girando { content: ''; display: inline-block; width: 12px; height: 12px; margin-left: .4em; vertical-align: -2px; box-sizing: border-box; border: 2px solid var(--borda); border-top-color: var(--verde); border-radius: 50%; animation: girar .8s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
+/* "Re-ranquear agora": a própria seta ↻ gira enquanto roda, no lugar do círculo ao lado (pedido do Roberto, 2026-12-21). */
+.seta-girar { display: inline-block; line-height: 1; }
+form[data-gira-seta] button.rodando::after { display: none; }
+form[data-gira-seta] button.rodando .seta-girar { animation: girar .9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { button.rodando::after, .girando { animation-duration: 2s; } }
 .girando { margin: 0 .4em 0 0; }
 .paginacao { display: flex; justify-content: center; gap: 1.5rem; padding: 1rem; }

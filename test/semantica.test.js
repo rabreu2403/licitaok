@@ -171,7 +171,7 @@ test('banco: vetores, âncoras e "A verificar" por significado sem mexer na nota
       assert.strictEqual(r.headers.get('location'), '/a-verificar');
       html = await (await fetch(`${url}/a-verificar`, { headers: { cookie: jar(r) } })).text();
       assert.match(html, /Re-ranqueado com as marcações mais recentes: 1 saiu/);
-      assert.match(html, /↻ Re-ranquear agora/);
+      assert.match(html, /class="seta-girar" aria-hidden="true">↻<\/span> Re-ranquear agora/);
       assert.ok(!/fábrica de software para desenvolvimento/.test(html));
       // Edital já no Acompanhamento (mesmo descartado) sai de "Fiquei na dúvida".
       assert.match(html, /Locação de impressoras e equipamentos/);

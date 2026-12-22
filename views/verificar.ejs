@@ -12,9 +12,9 @@
 </div>
 <p class="muted">Editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, ou com um item que o <a href="/empresa/catalogo">Catálogo Inteligente</a> sugeriu e ainda não foi revisado, mas sem nenhum produto/serviço confirmado. Também entram os editais que o <strong>filtro por significado</strong> (≈) acha parecidos com o que a empresa acompanha, mesmo escritos com outras palavras; a nota do Perfil não muda. Assim uma boa oportunidade não some só porque o perfil ainda não a conhece. Abra o edital e decida: acompanhar, reportar "Não tem relevância", ou confirmar o item no Catálogo.</p>
 <% const ord = locals.ordem || 'relevancia'; const qs = (o, t) => { const p = []; if (t) p.push('todas=1'); if (o === 'recentes') p.push('ordem=recentes'); return p.length ? '?' + p.join('&') : ''; }; %>
-<form method="post" action="/a-verificar/reranquear" class="reranquear" style="margin:.4rem 0">
+<form method="post" action="/a-verificar/reranquear" data-em-execucao data-gira-seta class="reranquear" style="margin:.4rem 0">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
-  <button class="btn lima pequeno" title="Refaz a ordem com as marcações mais recentes (acompanhados e sem relevância), sem esperar a próxima coleta">↻ Re-ranquear agora</button>
+  <button class="btn lima pequeno" title="Refaz a ordem com as marcações mais recentes (acompanhados e sem relevância), sem esperar a próxima coleta"><span class="seta-girar" aria-hidden="true">↻</span> Re-ranquear agora</button>
   <small class="muted"><%= itens.length.toLocaleString('pt-BR') %> edital(is) em dúvida</small>
 </form>
 <p class="muted">Ordem: <% if (ord === 'relevancia') { %><strong>mais parecidos com o que vocês acompanham</strong> · <a href="/a-verificar<%= qs('recentes', !abertas) %>">mais recentes</a><% } else { %><a href="/a-verificar<%= qs('relevancia', !abertas) %>">mais parecidos com o que vocês acompanham</a> · <strong>mais recentes</strong><% } %>
