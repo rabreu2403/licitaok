@@ -28,6 +28,19 @@ test('ZIP de edital é aberto fora do processo do site, com o mesmo resultado', 
   assert.strictEqual(fora.pdfs[0].tipo, 'tr');
 });
 
+test('código de verificação segue a RFC 6238 e tem folga de um passo', () => {
+  const DE = require('../src/duas-etapas');
+  const s = DE.base32(Buffer.from('12345678901234567890'));
+  assert.strictEqual(DE.deBase32(s).toString(), '12345678901234567890');
+  // Vetores da RFC (SHA-1), nos 6 últimos dígitos.
+  for (const [seg, cod] of [[59, '287082'], [1111111109, '081804'], [1234567890, '005924'], [20000000000, '353130']]) {
+    assert.strictEqual(DE.codigo(s, DE.passoDe(seg * 1000)), cod);
+    assert.ok(DE.conferir(s, cod, 0, (seg + 30) * 1000)); assert.strictEqual(DE.conferir(s, cod, 0, (seg + 90) * 1000), null);
+  }
+  assert.strictEqual(DE.conferir(s, '287082', DE.passoDe(59_000), 59_000), null, 'código já usado');
+  assert.ok(DE.novosReserva().every((c) => /^[A-Z2-7]{5}-[A-Z2-7]{5}$/.test(c)));
+});
+
 const portaLivre = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
 test('cadastro, login e arquivos por empresa', { skip: !BANCO && 'sem TEST_DATABASE_URL', timeout: 120_000 }, async () => {
@@ -120,6 +133,33 @@ test('cadastro, login e arquivos por empresa', { skip: !BANCO && 'sem TEST_DATAB
     assert.strictEqual(venc.status, 403); assert.match(venc.corpo, /temporária venceu/);
     await db.query('UPDATE users SET must_change_password = false, senha_temporaria_ate = NULL WHERE id = $1', [beto.id]);
     assert.strictEqual((await b.enviar('/login', '/login', { email: beto.email, senha: 'Senha-boa-1' })).status, 302);
+
+    // Verificação em duas etapas: liga com senha e código; o login passa a pedir o código, que não vale duas vezes.
+    const DE = require('../src/duas-etapas');
+    const tela = await b.pedir('/conta/duas-etapas');
+    assert.match(tela.corpo, /src="data:image\/png;base64/);
+    const segredo = /<code>([A-Z2-7 ]+)<\/code>/.exec(tela.corpo)[1].replace(/ /g, '');
+    const doBeto = async () => (await db.query('SELECT totp_segredo, cardinality(totp_reserva_hash) AS n FROM users WHERE id = $1', [beto.id])).rows[0];
+    assert.strictEqual((await b.enviar('/conta/duas-etapas', '/conta/duas-etapas', { senha: 'errada', codigo: DE.codigo(segredo) })).status, 400);
+    assert.strictEqual((await doBeto()).totp_segredo, null);
+    const ligou = await b.enviar('/conta/duas-etapas', '/conta/duas-etapas', { senha: 'Senha-boa-1', codigo: DE.codigo(segredo) });
+    const reserva = [...ligou.corpo.matchAll(/<code>([A-Z2-7]{5}-[A-Z2-7]{5})<\/code>/g)].map((m) => m[1]);
+    assert.strictEqual(reserva.length, 8); assert.strictEqual((await doBeto()).totp_segredo, segredo);
+    const b2 = navegador();
+    const senhaOk = await b2.enviar('/login', '/login', { email: beto.email, senha: 'Senha-boa-1', next: '/conta' });
+    assert.strictEqual(senhaOk.para, '/login/codigo');
+    assert.strictEqual((await b2.pedir('/conta')).status, 302, 'só com a senha nenhuma tela abre');
+    assert.strictEqual((await b2.enviar('/login/codigo', '/login/codigo', { codigo: DE.codigo(segredo, DE.passoDe() - 5) })).status, 401);
+    const entrouComReserva = await b2.enviar('/login/codigo', '/login/codigo', { codigo: reserva[0].toLowerCase() });
+    assert.strictEqual(entrouComReserva.para, '/conta'); assert.strictEqual((await b2.pedir('/conta')).status, 200);
+    assert.strictEqual((await doBeto()).n, 7);
+    const b3 = navegador(); await b3.enviar('/login', '/login', { email: beto.email, senha: 'Senha-boa-1' });
+    assert.strictEqual((await b3.enviar('/login/codigo', '/login/codigo', { codigo: reserva[0] })).status, 401, 'código de reserva vale uma vez');
+    await db.query('UPDATE users SET totp_ultimo = 0 WHERE id = $1', [beto.id]);
+    const agora = DE.codigo(segredo);
+    assert.deepStrictEqual((await Promise.all([DE.usar(beto.id, agora), DE.usar(beto.id, agora)])).sort(), [false, true], 'o mesmo código não entra duas vezes');
+    assert.strictEqual((await b2.enviar('/conta/duas-etapas', '/conta/duas-etapas/desligar', { senha: 'Senha-boa-1', codigo: reserva[1] })).para, '/conta');
+    assert.strictEqual((await doBeto()).totp_segredo, null);
 
     // Arquivo enviado pela empresa A não aparece, não abre e não é removido pela empresa B; o baixado da fonte é de todos.
     const a = navegador(); await a.enviar('/login', '/login', { email: ana.email, senha: 'Senha-boa-1' });

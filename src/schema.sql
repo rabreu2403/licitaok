@@ -1471,3 +1471,9 @@ CREATE INDEX IF NOT EXISTS licitacoes_dispensa_pendente_idx ON licitacoes (id) W
 CREATE INDEX IF NOT EXISTS licitacoes_orgao_palavras_idx ON licitacoes USING GIN (to_tsvector('simple',
   regexp_replace(translate(lower(coalesce(orgao_nome, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn'), '[^a-z0-9]+', ' ', 'g')));
 CREATE INDEX IF NOT EXISTS licitacoes_numero_pncp_idx ON licitacoes (numero_controle_pncp);
+
+-- Verificação em duas etapas, opcional por usuário (src/duas-etapas.js). (22/12/2026)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_segredo TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_desde TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_ultimo BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_reserva_hash TEXT[] NOT NULL DEFAULT '{}';
