@@ -53,6 +53,11 @@
     <small class="muted">Mínimo de 10 caracteres, com pelo menos 3 destes: letra minúscula, letra maiúscula, número e símbolo. As sessões abertas em outros aparelhos são encerradas.</small>
     <button class="btn">Alterar senha</button>
   </form>
+  <% if (!user.must_change_password) { %>
+  <h2 id="duas-etapas">Verificação em duas etapas</h2>
+  <p class="muted"><%= duasEtapas ? 'Ligada. Ao entrar, o LicitaOK pede também o código do aplicativo autenticador.' : 'Desligada. Ao ligar, o LicitaOK passa a pedir também um código do seu celular para entrar.' %><% if (!duasEtapas && (user.role === 'admin' || user.is_platform_admin)) { %> <strong>Recomendada para administradores.</strong><% } %></p>
+  <p><a class="btn sec" href="/conta/duas-etapas"><%= duasEtapas ? 'Gerenciar' : 'Ligar' %></a></p>
+  <% } %>
 </section>
 <script src="/static/equipes.js" defer></script>
 <%- include('partials/footer') %>

@@ -6,6 +6,7 @@ const config = require('../config');
 const { requireLogin, flash, loginLimiter } = require('../middleware');
 const rs = require('../resetSenha');
 const CE = require('../confirmarEmail');
+const DE = require('../duas-etapas');
 const perfil = require('../perfil');
 
 const router = express.Router();
@@ -15,9 +16,22 @@ const safeNext = (n) => (typeof n === 'string' && /^\/(?![\/\\])/.test(n) && !/[
 
 const HASH_FALSO = bcrypt.hashSync(require('crypto').randomBytes(16).toString('hex'), 10);
 const cadastrosIp = rs.limitador(5, 60 * 60_000);      // 5 cadastros por hora por IP
+const codigosUsuario = rs.limitador(10, 15 * 60_000);   // 10 códigos de verificação por 15 minutos por usuário
 const confirmacoes = rs.limitador(3, 60 * 60_000);     // 3 reenvios de confirmação por hora por usuário
 
 router.get('/', (req, res) => (req.user ? res.redirect('/licitacoes') : res.render('home')));
+
+// Abre a sessão da pessoa (depois da senha e, se ligada, da verificação em duas etapas).
+async function abrirSessao(req, res, next, u, destino) {
+  // Administrador da plataforma: só com o e-mail confirmado (senão bastava se cadastrar com o endereço de outra pessoa).
+  const isPlat = u.email_confirmado && config.platformAdmins.includes(u.email.toLowerCase());
+  await db.query('UPDATE users SET last_login_at = now(), is_platform_admin = (is_platform_admin OR $2) WHERE id = $1', [u.id, isPlat]);
+  req.session.regenerate((err) => {
+    if (err) return next(err);
+    req.session.userId = u.id;
+    res.redirect(safeNext(destino));
+  });
+}
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/licitacoes');
@@ -41,14 +55,34 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       return res.status(403).render('confirmar-email', { para: u.email, token: null, falhou: !env.ok });
     }
     req.resetLoginLimiter();
-    // Administrador da plataforma: só com o e-mail confirmado (senão bastava se cadastrar com o endereço de outra pessoa).
-    const isPlat = u.email_confirmado && config.platformAdmins.includes(email);
-    await db.query('UPDATE users SET last_login_at = now(), is_platform_admin = (is_platform_admin OR $2) WHERE id = $1', [u.id, isPlat]);
-    req.session.regenerate((err) => {
-      if (err) return next(err);
-      req.session.userId = u.id;
-      res.redirect(safeNext(req.body.next));
-    });
+    if (u.totp_segredo) {
+      return req.session.regenerate((err) => {
+        if (err) return next(err);
+        req.session.duasEtapas = DE.pendente(u, safeNext(req.body.next));
+        res.redirect('/login/codigo');
+      });
+    }
+    await abrirSessao(req, res, next, u, req.body.next);
+  } catch (e) { next(e); }
+});
+
+// Segunda etapa: código do aplicativo autenticador ou de reserva.
+router.get('/login/codigo', (req, res) => {
+  if (!req.session.duasEtapas) return res.redirect('/login');
+  res.render('login-codigo', { erro: null });
+});
+router.post('/login/codigo', async (req, res, next) => {
+  try {
+    const p = req.session.duasEtapas;
+    const { rows: [u] } = p ? await db.query('SELECT * FROM users WHERE id = $1', [p.id]) : { rows: [] };
+    if (!DE.pendenteVale(p, u)) {
+      delete req.session.duasEtapas;
+      flash(req, 'erro', 'O prazo para digitar o código acabou. Entre de novo.');
+      return res.redirect('/login');
+    }
+    if (!codigosUsuario(u.id)) return res.status(429).render('login-codigo', { erro: 'Muitas tentativas. Aguarde 15 minutos.' });
+    if (!(await DE.usar(u.id, req.body.codigo))) return res.status(401).render('login-codigo', { erro: 'Código inválido ou já usado. Espere o próximo código do aplicativo e tente de novo.' });
+    await abrirSessao(req, res, next, u, p.next);
   } catch (e) { next(e); }
 });
 
@@ -147,7 +181,8 @@ router.post('/cadastro', async (req, res, next) => {
 
 const usuarioCnpjs = require('../usuarioCnpjs');
 const renderConta = async (req, res, erro = null, status = 200) =>
-  res.status(status).render('conta', { erro, cnpjs: await usuarioCnpjs.daEmpresa(req.user.company_id, req.user.id), formatarCnpj: perfil.formatarCnpj });
+  res.status(status).render('conta', { erro, cnpjs: await usuarioCnpjs.daEmpresa(req.user.company_id, req.user.id), formatarCnpj: perfil.formatarCnpj,
+    duasEtapas: (await db.query('SELECT totp_desde FROM users WHERE id = $1', [req.user.id])).rows[0].totp_desde });
 
 router.get('/conta', requireLogin, async (req, res, next) => {
   try { await renderConta(req, res); } catch (e) { next(e); }
@@ -200,6 +235,47 @@ router.post('/conta/senha', requireLogin, async (req, res, next) => {
     await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1 AND sid <> $2", [req.user.id, req.sessionID]);
     flash(req, 'ok', 'Senha alterada. As sessões abertas em outros aparelhos foram encerradas.');
     res.redirect('/licitacoes');
+  } catch (e) { next(e); }
+});
+
+// Verificação em duas etapas (opcional). Ligar e desligar pedem a senha: uma sessão esquecida aberta não basta.
+const telaDuasEtapas = async (req, res, { erro = null, reserva = null, status = 200 } = {}) => {
+  const { rows: [u] } = await db.query('SELECT totp_desde, cardinality(totp_reserva_hash) AS restam FROM users WHERE id = $1', [req.user.id]);
+  if (!u.totp_desde && !req.session.totpNovo) req.session.totpNovo = DE.novoSegredo();
+  const segredo = u.totp_desde ? null : req.session.totpNovo;
+  res.status(status).set('Cache-Control', 'no-store').render('duas-etapas', { erro, reserva, ligada: u.totp_desde, restam: u.restam, segredo, qr: segredo && await DE.qr(segredo, req.user.email) });
+};
+const erroConfirmacao = async (req) => {
+  if (!codigosUsuario(req.user.id)) return 'Muitas tentativas. Aguarde 15 minutos.';
+  const { rows: [u] } = await db.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+  return (await bcrypt.compare(String(req.body.senha || ''), u.password_hash)) ? null : 'Senha atual incorreta.';
+};
+
+router.get('/conta/duas-etapas', requireLogin, async (req, res, next) => {
+  try { await telaDuasEtapas(req, res); } catch (e) { next(e); }
+});
+router.post('/conta/duas-etapas', requireLogin, async (req, res, next) => {
+  try {
+    const segredo = req.session.totpNovo;
+    const { rows: [u] } = await db.query('SELECT totp_desde FROM users WHERE id = $1', [req.user.id]);
+    if (!segredo || u.totp_desde) return res.redirect('/conta/duas-etapas');
+    let erro = await erroConfirmacao(req);
+    const passo = erro ? null : DE.conferir(segredo, req.body.codigo);
+    if (!erro && !passo) erro = 'Código inválido. Confira se a hora do celular está certa e digite o código que aparece agora.';
+    if (erro) return telaDuasEtapas(req, res, { erro, status: 400 });
+    const reserva = await DE.ligar(req.user.id, segredo, passo);
+    delete req.session.totpNovo;
+    await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1 AND sid <> $2", [req.user.id, req.sessionID]);
+    await telaDuasEtapas(req, res, { reserva });
+  } catch (e) { next(e); }
+});
+router.post('/conta/duas-etapas/desligar', requireLogin, async (req, res, next) => {
+  try {
+    const erro = (await erroConfirmacao(req)) || ((await DE.usar(req.user.id, req.body.codigo)) ? null : 'Código inválido ou já usado.');
+    if (erro) return telaDuasEtapas(req, res, { erro, status: 400 });
+    await DE.desligar(req.user.id);
+    flash(req, 'ok', 'Verificação em duas etapas desligada.');
+    res.redirect('/conta');
   } catch (e) { next(e); }
 });
 
