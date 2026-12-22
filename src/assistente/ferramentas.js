@@ -158,7 +158,7 @@ async function verHistorico(companyId, dias) {
   const corta = (s) => String(s || '').slice(0, 400);
   return {
     periodo_dias: dias,
-    marcados_sem_relevancia: irr.map((r) => ({ ...r, objeto: corta(r.objeto), motivo_tipo: require('../catalogo-inteligente').MOTIVOS_IRRELEVANTE[r.motivo_tipo] || null })),
+    marcados_sem_relevancia: irr.map((r) => ({ ...r, objeto: corta(r.objeto), motivo_tipo: require('../catalogo-inteligente').rotuloMotivo(r.motivo_tipo) || null })),
     acompanhados: fav.map((r) => ({ ...r, objeto: corta(r.objeto) })),
     notas_por_cnpj: notas,
     observacao: 'Notas 1 não são gravadas (ausência = nota 1). "acompanhados" = editais que a empresa decidiu seguir (sinal forte de interesse; status descartada/perdeu também é informativo).',

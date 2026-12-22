@@ -7,6 +7,7 @@ const { MODALIDADES_FILTRO: MODALIDADES, LISTA_FILTRO: LISTA_MODALIDADES, UFS, r
 const plataformas = require('../plataformas');
 const perfil = require('../perfil');
 const aderencia = require('../aderencia');
+const duvida = require('../duvida');
 const usuarioCnpjs = require('../usuarioCnpjs');
 const statusHistorico = require('../status-historico');
 
@@ -60,7 +61,9 @@ function whereCompleto(p, companyId, values = [], { acompanhados = false } = {})
   if (p.compat) {
     const min = Math.min(5, Math.max(2, parseInt(p.aderencia_min, 10) || 3));
     v.push(min);
-    conds.push(`EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci} AND a.nota >= $${v.length})`);
+    // Edital que a empresa mandou de "Fiquei na dúvida" para "A avaliar" entra mesmo com nota baixa (não quando o
+    // usuário pede só as notas mais altas, 4 ou 5).
+    conds.push(`(EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci} AND a.nota >= $${v.length})${min <= 3 ? ` OR ${DA_DUVIDA_SQL(`$${ci}`)}` : ''})`);
     usaCi = true;
   }
   if (!usaCi) v.pop();
@@ -72,12 +75,15 @@ function whereCompleto(p, companyId, values = [], { acompanhados = false } = {})
   // Não muda o resultado: as duas condições acima já exigem uma dessas linhas.
   if (p.compat) {
     const min = `$${v.length}`;
+    const duv = v[v.length - 1] <= 3 ? ` UNION SELECT dc.licitacao_id FROM duvida_decisoes dc WHERE dc.company_id = $${ci} AND dc.decisao = 'avaliar'` : '';
     const fav = acompanhados ? ` UNION SELECT fc.licitacao_id FROM favoritos fc WHERE fc.company_id = $${ci} AND fc.status <> 'descartada'` : '';
-    extra = `l.id IN (SELECT ac.licitacao_id FROM aderencias ac WHERE ac.company_id = $${ci} AND ac.nota >= ${min}${fav}) AND ${extra}`;
+    extra = `l.id IN (SELECT ac.licitacao_id FROM aderencias ac WHERE ac.company_id = $${ci} AND ac.nota >= ${min}${fav}${duv}) AND ${extra}`;
   }
   return { where: where ? `${where} AND ${extra}` : `WHERE ${extra}`, values: v };
 }
 
+// Mandado de "Fiquei na dúvida" para "A avaliar" (src/duvida.js). `companyParam` é o placeholder do id da empresa.
+const DA_DUVIDA_SQL = (companyParam) => `EXISTS (SELECT 1 FROM duvida_decisoes dd WHERE dd.licitacao_id = l.id AND dd.company_id = ${companyParam} AND dd.decisao = 'avaliar')`;
 const NOTA_SQL = (ci) => `(SELECT max(a.nota) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci})`;
 const ESPECIAL_SQL = (ci) => `(SELECT bool_or(cardinality(a.especiais) > 0 AND NOT a.verificar) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci})`;
 
@@ -137,14 +143,14 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
          SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.situacao, l.republicada_por, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
                 coalesce(l.plataforma, '') AS plataforma, l.link_origem, l.informacao_complementar,
-                f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMP_MEU} AS acompanhado, ${JA_DECIDIDO_SQL} AS decidido, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
+                f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMP_MEU} AS acompanhado, ${JA_DECIDIDO_SQL} AS decidido, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial, ${DA_DUVIDA_SQL(`$${ci}`)} AS da_duvida,
                 o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
            LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
            ${where}) l
         WHERE ${lista === 'analise' ? 'l.acompanhado' : 'NOT l.decidido'}
-         ORDER BY ${ordemComAcompanhados(ordem)}
+         ORDER BY ${lista === 'avaliar' && ordem === 'aderencia' ? 'l.da_duvida DESC, ' : ''}${ordemComAcompanhados(ordem)}
          LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`,
       values,
     );
@@ -566,22 +572,28 @@ router.post('/filtros/:id/excluir', requireLogin, async (req, res, next) => {
 // Edital já no Acompanhamento (em qualquer situação, inclusive "descartada") não está mais em dúvida: já foi decidido,
 // como na aba "A avaliar" (2026-12-21: um edital descartado aparecia aqui "100% parecido" com a própria republicação).
 const NAO_ACOMPANHADO_SQL = 'NOT EXISTS (SELECT 1 FROM favoritos fx WHERE fx.licitacao_id = l.id AND fx.company_id = $1)';
-const DUVIDA_ESPECIAL_SQL = `a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL}
+// Já decidido na própria aba (deslizou para um dos lados): não volta, nem por outro CNPJ.
+const SEM_DECISAO_SQL = 'NOT EXISTS (SELECT 1 FROM duvida_decisoes dd WHERE dd.licitacao_id = l.id AND dd.company_id = $1)';
+const DUVIDA_ESPECIAL_SQL = `a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL} AND ${SEM_DECISAO_SQL}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)`;
-const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL}
+const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL} AND ${SEM_DECISAO_SQL}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = s.company_id AND b.nota >= 3)
           AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id AND i.cnpj_id = s.cnpj_id)`;
-const ABERTA_SQL = `AND ${require('../situacao-edital').abertaSql('l')}`;
+const ABERTA = `(${require('../situacao-edital').abertaSql('l')})`;
+const ABERTA_SQL = `AND ${ABERTA}`;
 
 // Número da aba "Fiquei na dúvida" (só abertas, como a aba mostra por padrão).
-async function contarDuvida(companyId) {
-  const { rows: [r] } = await db.query(
-    `SELECT count(*)::int AS n FROM (
-       SELECT a.licitacao_id FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id WHERE ${DUVIDA_ESPECIAL_SQL} ${ABERTA_SQL}
+const EM_DUVIDA_SQL = (so = '') => `SELECT a.licitacao_id FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id WHERE ${DUVIDA_ESPECIAL_SQL} ${so}
        UNION
-       SELECT s.licitacao_id FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id WHERE ${DUVIDA_SEMANTICA_SQL} ${ABERTA_SQL}) x`,
-    [companyId]);
+       SELECT s.licitacao_id FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id WHERE ${DUVIDA_SEMANTICA_SQL} ${so}`;
+async function contarDuvida(companyId) {
+  const { rows: [r] } = await db.query(`SELECT count(*)::int AS n FROM (${EM_DUVIDA_SQL(ABERTA_SQL)}) x`, [companyId]);
   return r.n;
+}
+// Todos os editais em dúvida, inclusive encerrados (ids em texto).
+async function idsEmDuvida(companyId) {
+  const { rows } = await db.query(EM_DUVIDA_SQL(), [companyId]);
+  return rows.map((r) => String(r.licitacao_id));
 }
 
 router.get('/a-verificar', requireLogin, async (req, res, next) => {
@@ -590,7 +602,8 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
     const { rows: itens } = await db.query(
       `SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
               l.data_publicacao, l.data_encerramento,
-              array_remove(array_agg(DISTINCT p.esp), NULL) AS palavras, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
+              array_remove(array_agg(DISTINCT p.esp), NULL) AS palavras, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs, array_agg(DISTINCT e.id) AS cnpj_ids,
+              ${ABERTA} AS aberta,
               array_remove(array_agg(DISTINCT k.item), NULL) AS catalogo,
               max(f.status) AS fav_status
          FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id JOIN empresa_cnpjs e ON e.id = a.cnpj_id
@@ -603,7 +616,8 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
     // Filtro por significado (src/semantica.js): parecido com o que o CNPJ acompanha, mas o Perfil não achou (nota 1–2).
     const { rows: sem } = await db.query(
       `SELECT l.id, l.objeto, ${rotuloModalidadeSql('l')} AS modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
-              l.data_publicacao, l.data_encerramento, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
+              l.data_publicacao, l.data_encerramento, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs, array_agg(DISTINCT e.id) AS cnpj_ids,
+              ${ABERTA} AS aberta,
               (array_agg(s.parecido ORDER BY s.semelhanca DESC))[1] AS parecido, max(s.semelhanca) AS semelhanca,
               max(f.status) AS fav_status
          FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id JOIN empresa_cnpjs e ON e.id = s.cnpj_id
@@ -614,7 +628,10 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
     const porId = new Map(itens.map((it) => [String(it.id), it]));
     for (const r of sem) {
       const ja = porId.get(String(r.id));
-      if (ja) { ja.parecido = r.parecido; ja.semelhanca = r.semelhanca; continue; }
+      if (ja) {
+        Object.assign(ja, { parecido: r.parecido, semelhanca: r.semelhanca, cnpjs: [...new Set([...ja.cnpjs, ...r.cnpjs])], cnpj_ids: [...new Set([...ja.cnpj_ids, ...r.cnpj_ids])] });
+        continue;
+      }
       itens.push({ ...r, palavras: [], catalogo: [] });
     }
     // Ordem: por padrão, os mais parecidos com o que a empresa acompanha (e menos com o que marcou "sem relevância")
@@ -629,8 +646,43 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
     const perfilOk = await temPerfil(req.user.company_id);
     const { where, values, ci, ACOMP_MEU } = consultaAbas(paramsPadrao(perfilOk), req.user);
     const contagem = await contarAbas(where, values, ci, ACOMP_MEU, req.user.company_id);
-    res.render('verificar', { itens, abertas, STATUS, contagem, ordem });
+    res.render('verificar', { itens, abertas, STATUS, contagem, ordem, LOTE: duvida.LOTE });
   } catch (e) { next(e); }
+});
+
+// Deslizar o cartão (ou os botões dele), chamado por public/deslizar.js: esquerda desconsidera, direita manda para
+// "A avaliar". Quando 5 parecidos entre si foram desconsiderados num CNPJ, os parecidos já saem da lista: `restantes` diz quem ainda está em dúvida.
+router.post('/a-verificar/:id/decidir', requireLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { decisao } = req.body;
+    const cnpjIds = String(req.body.cnpjs || '').split(',').map(Number).filter((n) => n > 0 && n <= 2147483647 && Number.isInteger(n));
+    if (!Number.isSafeInteger(id) || !['desconsiderar', 'avaliar'].includes(decisao) || !cnpjIds.length) return res.status(400).json({ erro: 'Pedido inválido.' });
+    const r = await duvida.decidir(req.user.company_id, req.user, id, decisao, cnpjIds);
+    if (!r) return res.status(404).json({ erro: 'Este edital não foi encontrado. Recarregue a página.' });
+    if (r.aprendidos.length) {
+      try { await aderencia.reaplicar(req.user.company_id); } catch (e) { console.error('[aderencia] reaplicar', e.message); }
+      duvida.recalcularDepois(req.user.company_id);
+      r.restantes = await idsEmDuvida(req.user.company_id);
+    }
+    res.json({ ...r, lote: duvida.LOTE });
+  } catch (e) {
+    console.error('[duvida]', e.message);
+    res.status(500).json({ erro: 'Não deu para salvar agora. Tente de novo.' });
+  }
+});
+
+router.post('/a-verificar/:id/desfazer', requireLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id)) return res.status(400).json({ erro: 'Pedido inválido.' });
+    const r = await duvida.desfazer(req.user.company_id, req.user, id);
+    if (r.reaprender) duvida.recalcularDepois(req.user.company_id);
+    res.json(r);
+  } catch (e) {
+    console.error('[duvida]', e.message);
+    res.status(500).json({ erro: 'Não deu para desfazer agora. Tente de novo.' });
+  }
 });
 
 // Botão "Re-ranquear agora" (topo de "Fiquei na dúvida" e Perfil > Acerto da seleção): refaz o filtro por significado
@@ -674,7 +726,8 @@ async function dadosIrrelevante(req, id) {
   if (!l) return null;
   const { rows: cnpjs } = await db.query(
     `SELECT e.id, e.cnpj, e.razao_social, e.palavras_chave, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
-            i.id AS irrelevante_id
+            i.id AS irrelevante_id,
+            EXISTS (SELECT 1 FROM duvida_decisoes d WHERE d.cnpj_id = e.id AND d.licitacao_id = $2 AND d.decisao = 'avaliar') AS da_duvida
        FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
        LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
       WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
@@ -732,6 +785,7 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
           'UPDATE empresa_cnpjs SET termos_fracos = ARRAY(SELECT DISTINCT unnest(termos_fracos || $2::text[])) WHERE id = $1',
           [k.id, fracos]);
         await c.query('DELETE FROM aderencias WHERE cnpj_id = $1 AND licitacao_id = $2', [k.id, id]);
+        await duvida.esquecer(c, [{ cnpj_id: k.id, licitacao_id: id }]);
       }
       // Palavras de exclusão: valem para a empresa toda e aparecem em Perfil → Palavras excluídas.
       if (excluir.length) {

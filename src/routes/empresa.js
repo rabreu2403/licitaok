@@ -544,6 +544,7 @@ router.post('/empresa/cnpjs/:id/irrelevantes/:lic/remover', async (req, res, nex
     const c = await cnpjDaEmpresa(req);
     if (!c) return res.redirect('/empresa/perfil');
     const { rows: tiradas } = await db.query('DELETE FROM irrelevantes WHERE cnpj_id=$1 AND licitacao_id=$2 RETURNING *', [c.id, Number(req.params.lic) || 0]);
+    await require('../duvida').esquecer(db, tiradas);
     await registrar(req, 'marcados', await aprendizado.entradasDesfeitas(tiradas, 'desfeita na página do CNPJ'));
     const pronto = await aprendizado.recalcularAgora(req.user.company_id);
     flash(req, 'ok', `Licitação removida do aprendizado.${pronto ? ' Notas recalculadas.' : ' As notas estão sendo recalculadas.'}`);

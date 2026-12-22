@@ -929,3 +929,27 @@ span.ag-chave { cursor: default; }
 /* Edital revogado, anulado, cancelado ou republicado (src/situacao-edital.js) */
 .aviso-situacao { border-left: 4px solid var(--danger); color: var(--danger); padding: 10px 14px; margin: 8px 0; }
 .aviso-situacao a { font-weight: 600; }
+
+/* "Fiquei na dúvida": cartões que deslizam (public/deslizar.js) */
+@property --nao { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --sim { syntax: '<number>'; inherits: true; initial-value: 0; }
+.tem-deslizar { overflow-x: clip; }
+.desliza.fechando { transition: height .26s ease; }
+.desliza > .item { position: relative; touch-action: pan-y; cursor: grab; }
+.desliza > .item:active { user-select: none; -webkit-user-select: none; }
+.desliza > .item.arrastando { cursor: grabbing; z-index: 5; box-shadow: 0 14px 34px rgba(16,32,28,.2); user-select: none; -webkit-user-select: none; will-change: transform; }
+.desliza.saiu > .item { z-index: 5; }
+.desliza .item-topo { padding-right: 0; }
+.carimbo { position: absolute; top: 1.1rem; z-index: 2; padding: .1rem .7rem; border: 3px solid currentColor; border-radius: 10px; background: var(--card);
+  font-size: 1.35rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; pointer-events: none; }
+.carimbo.nao { right: 1.1rem; color: var(--danger); transform: rotate(14deg); opacity: var(--nao, 0); }
+.carimbo.sim { left: 1.1rem; color: var(--ok); transform: rotate(-14deg); opacity: var(--sim, 0); }
+.desliza-acoes { display: flex; justify-content: space-between; gap: .6rem; margin-top: .9rem; }
+.desliza-acoes button { font: inherit; font-weight: 600; font-size: .88rem; padding: .5rem 1rem; min-height: 44px; border-radius: 999px; border: 1px solid currentColor; background: transparent; cursor: pointer; }
+.desliza-acoes .nao { color: var(--danger); } .desliza-acoes .sim { color: var(--ok); }
+.desliza-acoes button:hover { background: var(--creme2); }
+.aviso-deslizar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 1rem;
+  width: max-content; max-width: min(560px, calc(100vw - 110px)); padding: .7rem 1rem; border-radius: 14px; background: #10201c; color: #fff; font-size: .9rem; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.aviso-deslizar[hidden], .aviso-deslizar button[hidden] { display: none; }
+.aviso-deslizar button { font: inherit; font-weight: 700; color: #c8f169; background: none; border: 0; padding: .4rem 0; cursor: pointer; }
+@media (max-width: 700px) { .aviso-deslizar { left: 16px; transform: none; max-width: calc(100vw - 104px); } }
