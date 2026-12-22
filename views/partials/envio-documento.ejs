@@ -1,0 +1,12 @@
+<%# Formulário de envio manual de um documento do edital. Espera: lid, csrf, padrao ('tr', 'edital' ou '' para obrigar a escolha). %>
+<form method="post" action="/licitacoes/<%= lid %>/arquivos/enviar?_csrf=<%= csrf %><%= locals.de ? '&de=' + de : '' %>" enctype="multipart/form-data" class="linha">
+  <select name="tipo" aria-label="Tipo do arquivo" required>
+    <% if (!padrao) { %><option value="" selected disabled>Que arquivo é?</option><% } %>
+    <option value="edital" <%= padrao === 'edital' ? 'selected' : '' %>>Edital</option>
+    <option value="tr" <%= padrao === 'tr' ? 'selected' : '' %>>Termo de Referência</option>
+    <option value="anexo">Outro anexo</option>
+  </select>
+  <input type="file" name="arquivo" aria-label="Arquivo" accept=".pdf,.zip,application/pdf,application/zip" required>
+  <button class="btn pequeno">Enviar</button>
+</form>
+<small class="muted">PDF, ou ZIP com PDFs, até 30 MB.</small>

@@ -1,33 +1,31 @@
-<%# Documentos do edital guardados ao acompanhar. Espera: lid, link, linkOrigem, arquivos, arqSit, csrf. %>
+<%# Documentos do edital guardados ao acompanhar. Espera: lid, link, linkOrigem, arquivos, arqSit, csrf; de = 'fluxo' para voltar ao fluxo. %>
 <% const ed = arquivos.filter((a) => a.tipo === 'edital'); const tr = arquivos.filter((a) => a.tipo === 'tr');
    const qa = arquivos.filter((a) => a.tipo === 'qa'); const outros = arquivos.filter((a) => a.tipo === 'anexo');
    const abrir = (a) => a.guardado ? '/licitacoes/' + lid + '/arquivos/' + a.id : a.url_origem;
-   const excluir = (a) => a.enviado ? ' <small class="muted">enviado por usuário</small> <form method="post" action="/licitacoes/' + lid + '/arquivos/' + a.id + '/excluir" style="display:inline"><input type="hidden" name="_csrf" value="' + csrf + '"><button class="link perigo">remover</button></form>' : '';
+   const excluir = (a) => a.enviado ? ' <small class="muted">enviado por usuário</small>' + (locals.somenteLeitura ? '' : ' <form method="post" action="/licitacoes/' + lid + '/arquivos/' + a.id + '/excluir' + (locals.de ? '?de=' + de : '') + '" style="display:inline"><input type="hidden" name="_csrf" value="' + csrf + '"><button class="link perigo">remover</button></form>') : '';
    const kb = (n) => !n ? '' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB'; %>
 <section class="card documentos-edital" id="documentos-edital">
   <div class="linha">
     <h2>Documentos do edital</h2>
     <% if (!arqSit.baixando && !arqSit.manual) { %>
-    <form method="post" action="/licitacoes/<%= lid %>/arquivos/baixar">
+    <form method="post" action="/licitacoes/<%= lid %>/arquivos/baixar<%= locals.de ? '?de=' + de : '' %>">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <button class="btn sec pequeno"><%= arqSit.em ? 'Baixar de novo' : 'Baixar agora' %></button>
     </form>
     <% } %>
   </div>
+  <% if (!arqSit.manual && !locals.somenteLeitura) { %>
+  <details class="enviar-doc" id="enviar-doc">
+    <summary class="btn sec pequeno">Enviar arquivo</summary>
+    <p class="muted"><small>Use quando a fonte publicou o arquivo errado, incompleto ou não publicou. O que você enviar fica guardado só para a sua empresa, não some no "Baixar de novo" e a IA lê antes dos arquivos da fonte.</small></p>
+    <%- include('envio-documento', { lid, padrao: '' }) %>
+  </details>
+  <% } %>
   <% if (arqSit.baixando) { %><p><span class="tag warn">Baixando os documentos…</span> leva alguns segundos; atualize a página.</p><% } %>
   <% if (arqSit.manual) { %>
   <div class="aviso-manual" id="enviar-tr">
     <p><span class="tag warn">Envio manual</span> <%= arqSit.motivo || 'O portal' %> <a href="<%= arqSit.portal %>" target="_blank" rel="noopener"><%= arqSit.portalNome || 'portal' %></a> não permite que o LicitaOK baixe os documentos. <strong>Baixe o Termo de Referência (e o edital) no portal e envie aqui</strong>: o arquivo fica guardado na licitação e entra na análise.</p>
-    <form method="post" action="/licitacoes/<%= lid %>/arquivos/enviar?_csrf=<%= csrf %>" enctype="multipart/form-data" class="linha">
-      <select name="tipo" aria-label="Tipo do arquivo">
-        <option value="tr" <%= tr.length ? '' : 'selected' %>>Termo de Referência</option>
-        <option value="edital">Edital</option>
-        <option value="anexo">Outro anexo</option>
-      </select>
-      <input type="file" name="arquivo" accept=".pdf,.zip,application/pdf,application/zip" required>
-      <button class="btn pequeno">Enviar</button>
-    </form>
-    <small class="muted">PDF, ou ZIP com PDFs, até 30 MB.</small>
+    <%- include('envio-documento', { lid, padrao: tr.length ? 'edital' : 'tr' }) %>
   </div>
   <% } %>
   <% if (arqSit.erro) { %><p><span class="tag danger">Atenção</span> <%= arqSit.erro %></p><% } %>
@@ -37,7 +35,7 @@
     <dd><% if (ed.length) { for (const a of ed) { %><a href="<%= abrir(a) %>" target="_blank" rel="noopener">📄 <%= a.titulo %></a><% if (a.guardado) { %> <small class="muted">guardado · <%= kb(a.tamanho) %></small><% } %><%- excluir(a) %><br><% } } else if (arqSit.manual) { %><span class="muted">Não enviado.</span><% } else { %><span class="muted"><%= arqSit.em ? 'Não encontrado entre os arquivos da fonte.' : 'Ainda não baixado.' %></span><% } %></dd>
 
     <dt>Termo de Referência</dt>
-    <dd><% if (tr.length) { for (const a of tr) { %><a href="<%= abrir(a) %>" target="_blank" rel="noopener">📄 <%= a.titulo %></a><% if (a.guardado) { %> <small class="muted">guardado · <%= kb(a.tamanho) %></small><% } %><%- excluir(a) %><br><% } } else if (arqSit.manual) { %><span class="tag danger">Pendente</span> <small class="muted">Envie o Termo de Referência baixado no portal <%= arqSit.portalNome || '' %> (acima).</small><% } else if (arqSit.em) { %><span class="tag verificar">Não encontrado em arquivo próprio</span> <small class="muted">Pode estar como anexo dentro do edital. Se tiver o TR, anexe na etapa 1 do fluxo.</small><% } else { %><span class="muted">Ainda não baixado.</span><% } %></dd>
+    <dd><% if (tr.length) { for (const a of tr) { %><a href="<%= abrir(a) %>" target="_blank" rel="noopener">📄 <%= a.titulo %></a><% if (a.guardado) { %> <small class="muted">guardado · <%= kb(a.tamanho) %></small><% } %><%- excluir(a) %><br><% } } else if (arqSit.manual) { %><span class="tag danger">Pendente</span> <small class="muted">Envie o Termo de Referência baixado no portal <%= arqSit.portalNome || '' %> (acima).</small><% } else if (arqSit.em) { %><span class="tag verificar">Não encontrado em arquivo próprio</span> <small class="muted">Pode estar como anexo dentro do edital. Se tiver o TR, use "Enviar arquivo" acima.</small><% } else { %><span class="muted">Ainda não baixado.</span><% } %></dd>
 
     <dt>Perguntas e respostas</dt>
     <dd>

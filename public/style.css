@@ -528,6 +528,10 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .ader-botoes .btn.lima { flex: 1 1 auto; }
 .ader-botoes .btn.sec { flex: 0 0 auto; white-space: nowrap; }
 .documentos-edital { margin-top: 1rem; }
+.enviar-doc { margin: .5rem 0 1rem; }
+.enviar-doc > summary { display: inline-block; list-style: none; }
+.enviar-doc form { flex-wrap: wrap; }
+.enviar-doc input[type=file], .aviso-manual input[type=file] { max-width: 100%; min-width: 0; }
 .documentos-edital dl.docs dd a { word-break: break-word; }
 /* Análise Inicial: "Vai para" com pessoas marcáveis e pessoas novas */
 .vai-para { border: 0; padding: 0; margin: .6rem 0 1rem; min-width: 0; }

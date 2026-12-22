@@ -165,7 +165,7 @@ async function listar(licitacaoId, companyId) {
   const { rows } = await db.query(
     `SELECT id, tipo, titulo, url_origem, tamanho, (conteudo IS NOT NULL) AS guardado, criado_em, (enviado_por IS NOT NULL) AS enviado
        FROM licitacao_arquivos WHERE licitacao_id=$1 AND ${daEmpresaSql('$2')}
-      ORDER BY CASE tipo WHEN 'edital' THEN 0 WHEN 'tr' THEN 1 WHEN 'qa' THEN 2 ELSE 3 END, ordem`, [licitacaoId, companyId]);
+      ORDER BY CASE tipo WHEN 'edital' THEN 0 WHEN 'tr' THEN 1 WHEN 'qa' THEN 2 ELSE 3 END, (enviado_por IS NULL), ordem`, [licitacaoId, companyId]);
   return rows;
 }
 

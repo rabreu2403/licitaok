@@ -75,7 +75,7 @@ test('cadastro, login e arquivos por empresa', { skip: !BANCO && 'sem TEST_DATAB
       return { status: r.status, corpo, para: r.headers.get('location') };
     };
     const enviar = async (pagina, url, dados) => { await pedir(pagina); return pedir(url, { method: 'POST', body: new URLSearchParams({ _csrf: csrf, ...dados }) }); };
-    const arquivo = async (pagina, url, buf) => { await pedir(pagina); const f = new FormData(); f.append('tipo', 'tr'); f.append('arquivo', new Blob([buf]), 'TR.pdf'); return pedir(`${url}?_csrf=${csrf}`, { method: 'POST', body: f }); };
+    const arquivo = async (pagina, url, buf, tipo = 'tr', nome = 'TR.pdf') => { await pedir(pagina); const f = new FormData(); f.append('tipo', tipo); f.append('arquivo', new Blob([buf]), nome); return pedir(`${url}?_csrf=${csrf}`, { method: 'POST', body: f }); };
     return { pedir, enviar, arquivo };
   };
   try {
@@ -181,6 +181,22 @@ test('cadastro, login e arquivos por empresa', { skip: !BANCO && 'sem TEST_DATAB
     // Telas de lista (com busca) e de detalhe.
     const busca = await a.pedir('/licitacoes?q=teste'); assert.strictEqual(busca.status, 200);
     const det = await a.pedir(`/licitacoes/${l.id}`); assert.strictEqual(det.status, 200); assert.match(det.corpo, /TR\.pdf/);
+
+    // Mesmo com o edital já baixado da fonte, a tela oferece o envio manual; o arquivo enviado vai para o parecer da empresa
+    // (e só dela) e aparece antes do baixado.
+    assert.match(det.corpo, /<summary[^>]*>Enviar arquivo<\/summary>/);
+    assert.match(det.corpo, new RegExp(`action="/licitacoes/${l.id}/arquivos/enviar`));
+    const env = await a.arquivo(`/licitacoes/${l.id}`, `/licitacoes/${l.id}/arquivos/enviar`, PDF, 'edital', 'certo.pdf');
+    assert.strictEqual(env.para, `/licitacoes/${l.id}#documentos-edital`);
+    const fluxo = await a.pedir(`/processos/${l.id}`);
+    assert.match(fluxo.corpo, /arquivos\/enviar\?_csrf=[^"]+de=fluxo"/); assert.match(fluxo.corpo, /arquivos\/baixar\?de=fluxo"/);
+    assert.strictEqual((await a.enviar('/conta', `${end}/excluir?de=fluxo`, {})).para, `/processos/${l.id}#documentos-edital`);
+    await a.arquivo('/conta', `/licitacoes/${l.id}/arquivos/enviar`, PDF);
+    assert.deepStrictEqual((await AL.listar(l.id, c1.id)).map((x) => [x.tipo, x.titulo, x.enviado]), [['edital', 'certo.pdf', true], ['edital', 'E.pdf', false], ['tr', 'TR.pdf', true]]);
+    const { arquivosEmpresa } = require('../src/parecer')._internos;
+    assert.deepStrictEqual((await arquivosEmpresa(c1.id, l.id)).map((x) => [x.titulo, x.tipoInformado]),
+      [['TR.pdf (anexado pela empresa)', 'Termo de Referência'], ['certo.pdf (anexado pela empresa)', 'Edital']]);
+    assert.deepStrictEqual(await arquivosEmpresa(c2.id, l.id), []);
 
     // 10 erros no mesmo e-mail bloqueiam, mesmo com a senha certa depois.
     const x = navegador();
