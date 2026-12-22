@@ -51,8 +51,14 @@ function requirePlatformAdmin(req, res, next) {
 
 // CSRF: token por sessão, enviado em todos os formulários POST como _csrf.
 function csrf(req, res, next) {
-  if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
-  res.locals.csrf = req.session.csrf;
+  // O token só é criado quando a tela usa. Antes todo pedido sem sessão (robôs, página inicial, redirecionamentos)
+  // gravava uma linha na tabela session.
+  const token = () => {
+    if (!req.session) return '';
+    if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
+    return req.session.csrf;
+  };
+  res.locals.csrf = req.session.csrf || { toString: token, toJSON: token };
   if (req.method === 'POST') {
     // Formulários com arquivo (multipart) enviam o token na URL, pois o corpo ainda não foi lido aqui.
     const sent = (req.body && req.body._csrf) || req.query._csrf || req.get('x-csrf-token');
@@ -98,10 +104,18 @@ function loginLimiter(req, res, next) {
   next();
 }
 
+/** Roda middlewares que só preenchem res.locals ao mesmo tempo (cada um espera o banco; em fila, somavam-se). */
+function emParalelo(...lista) {
+  return (req, res, next) => {
+    Promise.all(lista.map((mw) => new Promise((ok, erro) => { Promise.resolve(mw(req, res, (e) => (e ? erro(e) : ok()))).catch(erro); })))
+      .then(() => next(), next);
+  };
+}
+
 // Os números do menu (licitações novas, acompanhamento, ajuda...) só servem para páginas. As consultas de
 // andamento (.json, chamadas a cada 1–1,5 s enquanto uma tarefa roda) não mostram menu: pulam essas contagens.
 function ehPagina(req) {
   return req.method === 'GET' && !/\.json$/i.test(req.path);
 }
 
-module.exports = { ehPagina, loadUser, requireLogin, requireCompanyAdmin, requirePlatformAdmin, csrf, flash, flashLocals, loginLimiter };
+module.exports = { emParalelo, ehPagina, loadUser, requireLogin, requireCompanyAdmin, requirePlatformAdmin, csrf, flash, flashLocals, loginLimiter };

@@ -1463,3 +1463,11 @@ CREATE TABLE IF NOT EXISTS diario_edicoes (
 );
 -- Tempo por minuto em que a hospedagem segurou o processador do app (src/cgroup.js).
 ALTER TABLE desempenho_minutos ADD COLUMN IF NOT EXISTS contido_ms REAL;
+
+-- Dispensa eletrônica já calculada (src/dispensa-eletronica.js); vazio = calcular na consulta. (22/12/2026)
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS dispensa_eletronica BOOLEAN;
+CREATE INDEX IF NOT EXISTS licitacoes_dispensa_pendente_idx ON licitacoes (id) WHERE modalidade_id = 8 AND dispensa_eletronica IS NULL;
+-- Busca pelo nome do órgão e pelo número do PNCP sem ler a tabela inteira (src/busca.js usa estas mesmas expressões).
+CREATE INDEX IF NOT EXISTS licitacoes_orgao_palavras_idx ON licitacoes USING GIN (to_tsvector('simple',
+  regexp_replace(translate(lower(coalesce(orgao_nome, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn'), '[^a-z0-9]+', ' ', 'g')));
+CREATE INDEX IF NOT EXISTS licitacoes_numero_pncp_idx ON licitacoes (numero_controle_pncp);

@@ -69,6 +69,18 @@ test('cadastro, login e arquivos por empresa', { skip: !BANCO && 'sem TEST_DATAB
     for (let i = 0; i < 200 && !/LicitaOK rodando/.test(log); i++) await new Promise((ok) => setTimeout(ok, 200));
     assert.match(log, /LicitaOK rodando/, log.slice(-1500));
 
+    // Visitante sem login: página comprimida, estático da versão atual guardado por um ano e nenhuma sessão gravada
+    // (só a tela com formulário cria uma).
+    const sessoes = async () => (await db.query('SELECT count(*)::int AS n FROM session')).rows[0].n;
+    const home = await fetch(`${base}/`, { headers: { 'accept-encoding': 'gzip' } });
+    assert.strictEqual(home.headers.get('content-encoding'), 'gzip');
+    const css = /\/static\/style\.css\?v=\w+/.exec(await home.text())[0];
+    assert.match((await fetch(base + css)).headers.get('cache-control'), /max-age=31536000, immutable/);
+    assert.match((await fetch(`${base}/static/style.css?v=x`)).headers.get('cache-control'), /max-age=3600/);
+    for (const u of ['/saude', '/nao-existe', '/licitacoes']) await (await fetch(base + u, { redirect: 'manual' })).text();
+    assert.strictEqual(await sessoes(), 0);
+    await (await fetch(`${base}/login`)).text(); assert.strictEqual(await sessoes(), 1);
+
     // Senha fraca recusada; cadastro com o e-mail de administrador da plataforma não entra nem vira administrador.
     const n = navegador();
     const dados = { empresa: 'Nova', nome: 'Dono', email: dono, cnpjs: '11222333000181', produtos: '', senha: '12345678', senha2: '12345678' };
@@ -125,6 +137,10 @@ test('cadastro, login e arquivos por empresa', { skip: !BANCO && 'sem TEST_DATAB
     await db.query("INSERT INTO licitacao_arquivos (licitacao_id, tipo, titulo, conteudo, ordem) VALUES ($1, 'edital', 'E.pdf', $2, 0)", [l.id, PDF]);
     const AL = require('../src/arquivos-licitacao');
     assert.deepStrictEqual([(await AL.listar(l.id, c1.id)).length, (await AL.listar(l.id, c2.id)).length], [2, 1]);
+
+    // Telas de lista (com busca) e de detalhe.
+    const busca = await a.pedir('/licitacoes?q=teste'); assert.strictEqual(busca.status, 200);
+    const det = await a.pedir(`/licitacoes/${l.id}`); assert.strictEqual(det.status, 200); assert.match(det.corpo, /TR\.pdf/);
 
     // 10 erros no mesmo e-mail bloqueiam, mesmo com a senha certa depois.
     const x = navegador();

@@ -66,8 +66,12 @@ function rotuloModalidade(l) {
 }
 
 const q = (s) => `'${s.replace(/'/g, "''")}'`;
-/** Condição SQL: a licitação (alias) é Dispensa Eletrônica. Sempre true/false (nunca null). */
+/** Condição SQL: a licitação (alias) é Dispensa Eletrônica. Sempre true/false (nunca null). Usa o valor já guardado. */
 function dispensaEletronicaSql(a = 'l') {
+  return `(${a}.modalidade_id IS NOT NULL AND ${a}.modalidade_id = 8 AND coalesce(${a}.dispensa_eletronica, ${regraDispensaEletronicaSql(a)}))`;
+}
+/** A regra calculada na hora (lê o raw, que é caro em lista grande; ver src/dispensa-eletronica.js). */
+function regraDispensaEletronicaSql(a = 'l') {
   return `coalesce(${a}.modalidade_id = 8 AND (coalesce(${a}.modo_disputa, '') ~* 'disputa' OR coalesce(${a}.modalidade, '') ~* 'eletr'
     OR coalesce(${a}.raw->>'tipoInstrumentoConvocatorioCodigo', '') = '2' OR ${a}.data_encerramento IS NOT NULL
     OR coalesce(${a}.plataforma, '') IN (${PLATAFORMAS_DISPUTA.map(q).join(', ')})
@@ -84,5 +88,5 @@ function rotuloModalidadeSql(a = 'l') {
 
 module.exports = {
   MODALIDADES, UFS, modalidadePorNome, DISPENSA_ELETRONICA, MODALIDADES_FILTRO, LISTA_FILTRO,
-  ehDispensaEletronica, rotuloModalidade, dispensaEletronicaSql, codigoModalidadeSql, rotuloModalidadeSql,
+  ehDispensaEletronica, rotuloModalidade, dispensaEletronicaSql, regraDispensaEletronicaSql, codigoModalidadeSql, rotuloModalidadeSql,
 };

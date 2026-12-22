@@ -694,12 +694,31 @@ const GENERICAS_VALIDADE = 6 * 3600_000;
 const proporcoes = new Map(); // radical -> { p, em }
 let totalBase = null; // { n, em }
 
+// Passadas as 6 horas, a tela continua com as proporções antigas enquanto as novas são contadas em segundo plano. Antes
+// a primeira pessoa a abrir um edital esperava a contagem de todas as palavras do perfil.
+let renovando = null;
+async function contarBase() {
+  const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM licitacoes');
+  return { n, em: Date.now() };
+}
+async function proporcao(radical, consulta, n) {
+  const { rows: [c] } = await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [consulta]);
+  return { p: c.n / n, consulta };
+}
+async function renovarProporcoes() {
+  const base = totalBase;
+  const nova = await contarBase();
+  const novas = new Map();
+  for (const [r, { consulta }] of [...proporcoes]) novas.set(r, await proporcao(r, consulta, nova.n));
+  if (totalBase !== base) return; // esquecer() no meio: descarta
+  for (const [r, x] of novas) proporcoes.set(r, x);
+  totalBase = nova;
+}
+
 async function marcarGenericas(perfis) {
-  const agora = Date.now();
-  if (!totalBase || agora - totalBase.em > GENERICAS_VALIDADE) {
-    const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM licitacoes');
-    totalBase = { n, em: agora };
-    proporcoes.clear();
+  if (!totalBase) totalBase = await contarBase();
+  else if (Date.now() - totalBase.em > GENERICAS_VALIDADE && !renovando) {
+    renovando = renovarProporcoes().catch((e) => console.error('[aderencia] palavras genéricas:', e.message)).finally(() => { renovando = null; });
   }
   const { n } = totalBase;
   if (n < MIN_BASE) return;
@@ -708,10 +727,7 @@ async function marcarGenericas(perfis) {
     for (const w of new Set(p.perfil.palavras.flatMap(tokens))) {
       const r = raiz(w);
       if (r.length < 3) continue;
-      if (!proporcoes.has(r)) {
-        const { rows: [c] } = await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [prefixQuery([w])]);
-        proporcoes.set(r, { p: c.n / n });
-      }
+      if (!proporcoes.has(r)) proporcoes.set(r, await proporcao(r, prefixQuery([w]), n));
       if (proporcoes.get(r).p > LIMITE_GENERICA) p.perfil.genericas.add(raiz(w));
     }
   }

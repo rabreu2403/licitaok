@@ -200,6 +200,7 @@ async function limparAntigas() {
   await db.query(`DELETE FROM desempenho_postgres WHERE em < now() - interval '${DIAS_GUARDADOS} days'`);
   await db.query("DELETE FROM desempenho_alertas WHERE fim < now() - interval '180 days'");
   await require('./sources/edicoes-lidas').limpar();
+  await db.query("DELETE FROM diag_consultas WHERE criado_em < now() - interval '90 days'");
 }
 
 function iniciar({ coleta = false } = {}) {

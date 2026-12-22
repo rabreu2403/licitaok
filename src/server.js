@@ -7,7 +7,7 @@ const helmet = require('helmet');
 const config = require('./config');
 const db = require('./db');
 const { startScheduler } = require('./sync');
-const { loadUser, csrf, flashLocals } = require('./middleware');
+const { loadUser, csrf, flashLocals, emParalelo } = require('./middleware');
 const fmt = require('./format');
 
 const app = express();
@@ -19,6 +19,7 @@ app.set('trust proxy', 1); // Replit fica atrás de proxy HTTPS
 const desempenho = require('./desempenho');
 desempenho.iniciar();
 app.use(desempenho.medir);
+app.use(require('compression')()); // HTML, CSS e JS vão comprimidos
 app.use(helmet({ contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } } }));
 // Enquanto o banco é migrado ao iniciar, o servidor já responde (o healthcheck do Replit pede "/" e derruba
 // o app se não houver resposta em alguns minutos). Nesse intervalo só aparece a tela "atualizando".
@@ -34,15 +35,19 @@ app.use((req, res, next) => {
 });
 // API de diagnóstico somente leitura (token próprio, sem sessão/cookies). Desligada sem o secret DIAG_API_TOKEN.
 const diag = require('./diag');
+app.get('/saude', (req, res) => res.json({ ok: true })); // antes da sessão: não consulta o banco
 app.use(diag.router);
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'favicon.ico'), { maxAge: '7d' }));
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'apple-touch-icon.png'), { maxAge: '7d' }));
 // Versão dos arquivos estáticos (muda a cada atualização): evita o navegador usar o CSS antigo do cache.
+const PUBLICO = path.join(__dirname, '..', 'public');
 const VERSAO_ESTATICOS = require('crypto').createHash('md5')
-  .update(['style.css', 'ajuda.css', 'tema-escuro.css', 'tema.js'].map((f) => { try { return require('fs').readFileSync(path.join(__dirname, '..', 'public', f)); } catch { return ''; } }).join('|'))
+  .update(require('fs').readdirSync(PUBLICO).sort().map((f) => require('fs').readFileSync(path.join(PUBLICO, f), 'latin1')).join('|'))
   .digest('hex').slice(0, 10);
-app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+// Endereço com a versão atual (?v=...) muda quando o arquivo muda: o navegador pode guardar por um ano.
+app.use('/static', express.static(PUBLICO, { maxAge: '1h',
+  setHeaders: (res) => { if (res.req.query.v === VERSAO_ESTATICOS) res.set('Cache-Control', 'public, max-age=31536000, immutable'); } }));
 const marca = require('./marca');
 app.use(marca.router); // logo do tema claro/escuro (Plataforma > Aparência)
 app.use(session({
@@ -59,18 +64,12 @@ app.use((req, res, next) => { Object.assign(res.locals, fmt, { seloSituacao: req
 app.use(csrf);
 app.use(flashLocals);
 app.use(loadUser);
-app.use(marca.locais);
 const ajuda = require('./routes/ajuda');
-app.use(ajuda.contadores);
 const assistenteRotas = require('./routes/assistente');
-app.use(assistenteRotas.contador);
 const licitacoesRotas = require('./routes/licitacoes');
-app.use(licitacoesRotas.contador);
-app.use(require('./inpi').contador);
-app.use(require('./saude-fontes').contador);
-app.use(require('./vitais').contador);
+app.use(emParalelo(marca.locais, ajuda.contadores, assistenteRotas.contador, licitacoesRotas.contador,
+  require('./inpi').contador, require('./saude-fontes').contador, require('./vitais').contador));
 
-app.get('/saude', (req, res) => res.json({ ok: true }));
 app.use(require('./routes/auth'));
 app.use(require('./routes/senha'));
 app.use(licitacoesRotas);

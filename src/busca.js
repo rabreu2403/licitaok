@@ -30,6 +30,10 @@ const moeda = (s) => {
   return Number.isFinite(n) ? n : null;
 };
 
+// Palavras do nome do órgão, sem acento nem pontuação. Igual ao índice licitacoes_orgao_palavras_idx (schema.sql):
+// se mudar aqui, mude lá.
+const ORGAO_PALAVRAS_SQL = `to_tsvector('simple', regexp_replace(translate(lower(coalesce(b.orgao_nome, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn'), '[^a-z0-9]+', ' ', 'g'))`;
+
 function montarWhere(p, values = [], { semOculta = false } = {}) {
   // Licitações que vieram só de Diário Oficial (antes da regra dos avisos) ficam fora das listas.
   // `semOculta`: quem chama aplica essa regra por conta própria (ex.: a busca, que libera os acompanhados).
@@ -41,11 +45,15 @@ function montarWhere(p, values = [], { semOculta = false } = {}) {
     const { prefixQuery, tokens } = require('./aderencia');
     const { sem } = require('./sources/text');
     const pq = prefixQuery(tokens(p.q), '&');
-    const c = pq ? ` OR l.busca_simples @@ to_tsquery('simple', ${add(pq)})` : '';
+    // Cada jeito de achar vira uma consulta com o próprio índice, somadas com UNION. Num OR só, o nome do órgão (sem
+    // índice) fazia o Postgres ler a tabela inteira: 0,8 a 5,8 s por busca (dez/2026).
+    const de = 'SELECT b.id FROM licitacoes b WHERE';
+    const ramos = [`${de} b.busca @@ websearch_to_tsquery('portuguese', ${a})`, `${de} b.numero_controle_pncp = ${a}`];
+    if (pq) ramos.push(`${de} b.busca_simples @@ to_tsquery('simple', ${add(pq)})`);
     // Nome do órgão: a expressão digitada como palavra(s) inteira(s).
     const frase = sem(p.q).replace(/[^a-z0-9]+/g, ' ').trim();
-    const re = frase ? ` OR translate(lower(l.orgao_nome), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn') ~ ${add(`(^|[^a-z0-9])${frase.replace(/ /g, '[^a-z0-9]+')}([^a-z0-9]|$)`)}` : '';
-    w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR l.numero_controle_pncp = ${a}${c}${re})`);
+    if (frase) ramos.push(`${de} ${ORGAO_PALAVRAS_SQL} @@ phraseto_tsquery('simple', ${add(frase)})`);
+    w.push(`l.id IN (${ramos.join(' UNION ')})`);
   }
   if (p.uf) w.push(`l.uf = ANY(${add(p.uf)}::text[])`);
   if (p.modalidade) w.push(`${codigoModalidadeSql('l')} = ANY(${add(p.modalidade)}::text[])`); // '8E' = Dispensa Eletrônica

@@ -30,6 +30,7 @@ const UPSERT_SQL = `
   ON CONFLICT (chave) DO UPDATE SET
     fontes = ARRAY(SELECT DISTINCT unnest(licitacoes.fontes || EXCLUDED.fontes)),
     ${COLS.map((c) => (c === 'raw' ? RAW_SET : `${c} = COALESCE(EXCLUDED.${c}, licitacoes.${c})`)).join(',\n    ')},
+    dispensa_eletronica = NULL, -- recalculada depois da coleta (src/dispensa-eletronica.js)
     updated_at = now()
   WHERE NOT (EXCLUDED.fontes <@ licitacoes.fontes)
      OR ${COLS.map((c) => (c === 'raw' ? `(${RAW_SET.replace(/^raw = /, '')}) IS DISTINCT FROM licitacoes.raw` : `COALESCE(EXCLUDED.${c}, licitacoes.${c}) IS DISTINCT FROM licitacoes.${c}`)).join('\n     OR ')}
@@ -41,7 +42,7 @@ const ATUALIZAR_SQL = `
   UPDATE licitacoes SET situacao = coalesce($2, situacao), data_abertura = coalesce($3, data_abertura),
          data_encerramento = coalesce($4, data_encerramento),
          raw = CASE WHEN jsonb_typeof(raw) = 'object' AND jsonb_typeof($5::jsonb) = 'object' THEN raw || $5::jsonb ELSE coalesce($5::jsonb, raw) END,
-         updated_at = now()
+         dispensa_eletronica = NULL, updated_at = now()
    WHERE chave = $1 AND (situacao IS DISTINCT FROM coalesce($2, situacao)
       OR data_abertura IS DISTINCT FROM coalesce($3, data_abertura) OR data_encerramento IS DISTINCT FROM coalesce($4, data_encerramento))`;
 
@@ -189,6 +190,7 @@ async function posProcessar(log) {
     const resumo = {};
     do {
       posDeNovo = false;
+      await etapa('Classificar dispensas eletrônicas', () => require('./dispensa-eletronica').preencher({ log })).catch((e) => log(`[dispensas] ${e.message}`));
       resumo.diarios = await etapa('Ligar avisos dos diários aos editais', () => diarios.casarPendentes({ log })).catch((e) => { log(`[diarios] ${e.message}`); return null; });
       // Edital republicado (mesmo órgão, processo e objeto): a base inteira na primeira rodada do processo, depois só os recentes.
       resumo.republicados = await etapa('Marcar editais republicados', () => require('./situacao-edital').marcarRepublicados({ tudo: !republicadosBaseToda, log }))
@@ -303,6 +305,7 @@ function startScheduler() {
   limparOrfas().catch((e) => console.error('[sync] limpar coletas interrompidas:', e.message));
   // Notas: se a regra ou o perfil mudou (deploy novo), refaz já, sem esperar a primeira rodada de coleta.
   setTimeout(() => aderencia.aoIniciar().catch((e) => console.error('[aderencia] ao iniciar:', e.message)), 5_000);
+  setTimeout(() => require('./dispensa-eletronica').preencher().catch((e) => console.error('[dispensas]', e.message)), 60_000);
   const min = config.sync.intervalMinutes;
   if (!min || min <= 0) return;
   const tick = () => runSync().catch((e) => console.error('[sync] falha:', e));
