@@ -100,7 +100,7 @@ function normalize(it, fonte, estado) {
   };
 }
 
-async function* fetchAll({ fonte, daysBack = 3, log = console.log }) {
+async function* fetchAll({ fonte, daysBack = 3, log = console.log, info = {}, testar = false }) {
   const cfg = fonte.config || {};
   const chave = String(cfg.diario || cfg.uf || '').toUpperCase();
   const estado = ESTADOS[chave];
@@ -109,10 +109,11 @@ async function* fetchAll({ fonte, daysBack = 3, log = console.log }) {
   const palavras = (cfg.palavras || []).map(sem).filter(Boolean);
   const ate = new Date();
   const de = addDays(ate, -daysBack);
+  const memoria = testar ? null : require('./edicoes-lidas').criar(fonte, info);
   const vistos = new Set();
   let total = 0;
   let avisos = 0;
-  for await (const lista of estado.publicacoes({ de, ate, cfg, log: (m) => log(`  [${fonte.slug}]${m}`) })) {
+  for await (const lista of estado.publicacoes({ de, ate, cfg, memoria, log: (m) => log(`  [${fonte.slug}]${m}`) })) {
     total += lista.length;
     const lote = [];
     for (const it of lista) {
@@ -126,6 +127,7 @@ async function* fetchAll({ fonte, daysBack = 3, log = console.log }) {
       lote.push(n);
     }
     avisos += lote.length;
+    if (memoria) memoria.aceitos = lote.length;
     if (lote.length) yield lote;
   }
   log(`  [${fonte.slug}] ${total} publicações lidas, ${avisos} avisos de licitação`);

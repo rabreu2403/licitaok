@@ -132,6 +132,16 @@ async function atualizarAlertas(condicoes) {
   }
 }
 
+// Quanto a hospedagem segurou o processador desde a última amostra. Vale para o contêiner inteiro: só o site grava.
+let contidoAntes = null;
+function contidoNoMinuto() {
+  if (processo !== 'site') return null;
+  const agora = require('./cgroup').contidoMs();
+  const d = agora === null || contidoAntes === null ? null : Math.max(0, agora - contidoAntes);
+  contidoAntes = agora;
+  return d;
+}
+
 /** Uma amostra por minuto, de src/desempenho.js. */
 async function receber(a) {
   if (!ligado) return;
@@ -145,9 +155,9 @@ async function receber(a) {
   }
   try {
     await db.query(
-      `INSERT INTO desempenho_minutos (processo, requisicoes, erros_5xx, latencia_p95, atraso_p99, atraso_max, cpu_pct, thread_pct, rss_mb, heap_mb, gc_ms, gc_max_ms)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [processo, a.requisicoes, a.erros_5xx, p95(a.duracoes || []), a.atraso_p99, a.atraso_max, a.cpu_pct, a.thread_pct, a.rss_mb, a.heap_mb, a.gc_ms, a.gc_max_ms]);
+      `INSERT INTO desempenho_minutos (processo, requisicoes, erros_5xx, latencia_p95, atraso_p99, atraso_max, cpu_pct, thread_pct, rss_mb, heap_mb, gc_ms, gc_max_ms, contido_ms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [processo, a.requisicoes, a.erros_5xx, p95(a.duracoes || []), a.atraso_p99, a.atraso_max, a.cpu_pct, a.thread_pct, a.rss_mb, a.heap_mb, a.gc_ms, a.gc_max_ms, contidoNoMinuto()]);
     // A hora atual ainda não terminou: o mínimo dela só vale para a conta do vazamento quando fechar.
     if (processo !== 'site') return;
     const doBanco = await require('./postgres-saude').amostrar().catch((e) => { console.error('[vitais] Postgres:', e.message); return []; });
@@ -189,6 +199,7 @@ async function limparAntigas() {
   await db.query(`DELETE FROM desempenho_minutos WHERE em < now() - interval '${DIAS_GUARDADOS} days'`);
   await db.query(`DELETE FROM desempenho_postgres WHERE em < now() - interval '${DIAS_GUARDADOS} days'`);
   await db.query("DELETE FROM desempenho_alertas WHERE fim < now() - interval '180 days'");
+  await require('./sources/edicoes-lidas').limpar();
 }
 
 function iniciar({ coleta = false } = {}) {
@@ -215,7 +226,7 @@ async function resumo(p) {
     db.query(`SELECT processo, (floor(extract(epoch FROM em) / $2::int) * $2::int)::bigint AS passo, count(*)::int AS minutos,
                      sum(requisicoes)::int AS requisicoes, max(requisicoes)::int AS req_pico, sum(erros_5xx)::int AS erros_5xx,
                      max(atraso_p99) AS atraso_p99, max(atraso_max) AS atraso_max,
-                     avg(cpu_pct) AS cpu_media, max(cpu_pct) AS cpu_max, max(thread_pct) AS thread_max,
+                     avg(cpu_pct) AS cpu_media, max(cpu_pct) AS cpu_max, max(thread_pct) AS thread_max, sum(contido_ms) AS contido_ms, max(contido_ms) AS contido_max,
                      max(rss_mb)::int AS rss_max, max(heap_mb)::int AS heap_max, min(heap_mb)::int AS heap_min, sum(gc_ms) AS gc_ms, max(gc_max_ms) AS gc_max
                 FROM desempenho_minutos WHERE em > now() - $1::interval GROUP BY 1, 2 ORDER BY 2`, [p.intervalo, p.passo]),
     db.query('SELECT tipo, nivel, detalhe, inicio, fim FROM desempenho_alertas WHERE fim IS NULL OR inicio > now() - $1::interval ORDER BY fim IS NULL DESC, id DESC LIMIT 50', [p.intervalo]),

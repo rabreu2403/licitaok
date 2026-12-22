@@ -158,6 +158,7 @@ async function coletar(fonte, { tag, log }) {
           : await upsertBatch(semDispensa ? itens.filter((x) => !DI.ehDispensaInexig(x)) : itens);
         await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3, caminho=$4 WHERE id=$1', [run.id, recebidos, novos, info.caminho || null]);
       }
+      recebidos += info.repetidos || 0; // avisos de edições de diário já lidas (src/sources/edicoes-lidas.js)
       await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4, caminho=$5 WHERE id=$1",
         [run.id, recebidos, novos, falhas.length ? falhas.slice(0, 5).join(' | ').slice(0, 1000) : null, info.caminho || null]);
       log(`[sync] ${fonte.nome}: ${recebidos} recebidos, ${novos} novos`);
