@@ -189,7 +189,7 @@ async function chamarModeloCom(messages) {
 async function criarMensagem(pedido, opcoes = {}) {
   const completo = { ...pedido, ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }) };
   try {
-    return await api().beta.messages.create(completo);
+    return await require('../componentes').medir('ia', opcoes.origem || 'outras', () => api().beta.messages.create(completo));
   } catch (e) {
     // Conta/plataforma sem o recurso de modelo alternativo: segue sem ele.
     const Anthropic = require('@anthropic-ai/sdk');

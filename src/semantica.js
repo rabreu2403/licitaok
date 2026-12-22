@@ -127,7 +127,7 @@ async function vetorizarEditais({ log = () => {}, prazoMs = 4 * 60_000, limite =
                   OR EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id)) DESC, l.id DESC
         LIMIT $1`, [Math.min(LOTE_API, limite - feitos), MODELO]);
     if (!rows.length) break;
-    const vetores = await vetorizar(rows.map(textoEdital), { fetch });
+    const vetores = await require('./componentes').medir('ia', 'vetores', () => vetorizar(rows.map(textoEdital), { fetch }));
     await db.query(
       `INSERT INTO licitacoes_vetor (licitacao_id, modelo, vetor)
        SELECT x.id, $2, decode(x.v, 'base64') FROM jsonb_to_recordset($1::jsonb) AS x(id bigint, v text)

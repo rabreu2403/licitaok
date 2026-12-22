@@ -17,6 +17,8 @@ const conexao = {
 };
 // 20 conexões (eram 10): as páginas dividem o pool com as tarefas de fundo (coleta, aderência, sondagem...).
 const pool = new Pool({ ...conexao, max: Number(process.env.DB_POOL_MAX || 20) });
+// Monitor por componente (src/componentes.js): mede cada consulta, de todas as conexões do pool.
+pool.on('connect', require('./componentes').medirConexao);
 pool.on('error', (e) => console.error('[db] conexão parada caiu:', e.message)); // não derruba o app
 
 async function query(text, params) {

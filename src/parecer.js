@@ -240,7 +240,7 @@ async function chamarModelo(content, sistema = SISTEMA) {
     ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
   };
   try {
-    return await api().beta.messages.stream(pedido).finalMessage();
+    return await require('./componentes').medir('ia', 'parecer', () => api().beta.messages.stream(pedido).finalMessage());
   } catch (e) {
     const Anthropic = require('@anthropic-ai/sdk');
     if (!semFallback && e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message)) {
