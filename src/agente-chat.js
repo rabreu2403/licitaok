@@ -3,6 +3,7 @@
  * Chat com cada agente do Time de Licitação (pedido do Roberto, 2026-12-05), dentro do cartão do agente em /time.
  * - Cada pessoa tem a sua conversa com cada agente (agentes_chat).
  * - O agente responde com o Job description dele + um retrato do trabalho atual (números e itens recentes).
+ * - Sobre um edital específico, consulta o parecer e o texto dos documentos (ver_edital e consultar_documentos, os mesmos da Sala do Time).
  * - Só conversa e sugere: não aprova, não envia e não muda nada no sistema.
  * - Economia de tokens: só as últimas mensagens vão para a IA (MANTER), cada uma cortada; modelo em ia-modelos ('chat_time').
  */
@@ -15,6 +16,7 @@ const CORTE = 2000;        // caracteres por mensagem antiga
 const MAX_PERGUNTA = 2000; // tamanho máximo da pergunta
 const LIMITE_DIA = 60;     // perguntas por pessoa por dia (todos os agentes)
 const MAX_ACOMP = 40;      // editais acompanhados que vão para a IA (os citados na pergunta vêm primeiro)
+const MAX_VOLTAS = 5;      // consultas às ferramentas por pergunta
 const TZ = 'America/Sao_Paulo';
 const SITUACOES = {
   em_analise: 'Em análise', vai_participar: 'Vai participar', proposta_enviada: 'Proposta enviada',
@@ -154,9 +156,10 @@ function sistema(ag, ctx, user) {
   return [
     T.instrucao(ag),
     `Você está conversando com ${user.name} pelo chat do seu cartão no LicitaOK. Hoje é ${hoje}.`,
-    'Responda em português do Brasil, curto e direto (no máximo uns 8 parágrafos curtos ou uma lista). Use só os dados abaixo e o que a pessoa disser; se não souber, diga que não sabe e onde a pessoa pode ver no LicitaOK.',
+    'Responda em português do Brasil, curto e direto (no máximo uns 8 parágrafos curtos ou uma lista). Use só os dados abaixo, as ferramentas e o que a pessoa disser; se não souber, diga que não sabe e onde a pessoa pode ver no LicitaOK.',
     'A pessoa costuma chamar o edital pelo apelido (ex.: EMATER) ou pela sigla do órgão: procure nos campos apelido, sigla_orgao e orgao dos editais acompanhados, sem ligar para maiúsculas e acentos. Ao falar de horário, dê a data e a hora de Brasília e diga se o prazo já passou.',
     'Só fale dos editais que aparecem nos dados abaixo. Se a pessoa perguntar de outro edital acompanhado pela empresa, diga que não tem informação dele para ela (pode ser de uma empresa/CNPJ em que ela não está habilitada) e que o administrador libera o acesso em Usuários.',
+    'Pergunta sobre o conteúdo de um edital (consórcio, atestado, garantia, prazos, multas...): use ver_edital (parecer e documentos guardados) e, se não responder com clareza, consultar_documentos, ANTES de dizer que não sabe. Diga o documento e a página. O que as ferramentas devolvem agora vale mais que as mensagens antigas da conversa. Documento que falta é enviado em /licitacoes/ID, "Documentos do edital", botão "Enviar arquivo".',
     'Neste chat você não aprova, não envia e não altera nada: para agir, indique a tela do LicitaOK (ex.: /time/alana/pareceres) ou a pessoa parceira.',
     ag.parceiro ? `Sua pessoa parceira: ${ag.parceiro.name}.` : 'Você está sem pessoa parceira definida.',
     `Você está ${ag.ativo ? 'ATIVO' : 'PAUSADO'} agora.`,
@@ -178,6 +181,21 @@ function mensagensEnxutas(hist, pergunta) {
   return msgs;
 }
 
+// Só consultas: ver_edital e consultar_documentos (ações ficam na Sala do Time).
+const FERRAMENTAS = () => require('./sala-time').FERRAMENTAS.filter((f) => ['ver_edital', 'consultar_documentos'].includes(f.name));
+async function usarFerramenta(companyId, user, u) {
+  let out;
+  try {
+    const f = { ver_edital: require('./sala-time').verEdital, consultar_documentos: require('./documentos-texto').consultar }[u.name];
+    out = f ? await f(companyId, user, u.input || {}) : { texto: 'Ferramenta desconhecida.', erro: true };
+  } catch (e) {
+    console.error('[chat do agente]', u.name, e.message);
+    out = { texto: 'A consulta falhou. Siga com o que tiver.', erro: true };
+  }
+  if (typeof out === 'string') out = { texto: out };
+  return { type: 'tool_result', tool_use_id: u.id, content: out.texto.slice(0, 30000), ...(out.erro ? { is_error: true } : {}) };
+}
+
 async function conversar(companyId, codigo, user, texto) {
   const pergunta = String(texto || '').trim().slice(0, MAX_PERGUNTA);
   if (!pergunta) throw Object.assign(new Error('Escreva a sua pergunta.'), { publico: true });
@@ -196,15 +214,27 @@ async function conversar(companyId, codigo, user, texto) {
     max_tokens: 2000,
     system: sistema(agente, ctx, user),
     messages: mensagensEnxutas(hist, pergunta),
+    tools: FERRAMENTAS(),
     output_config: { effort: 'low' },
+    cache_control: { type: 'ephemeral' },
   };
-  let r;
-  try {
-    r = await A.criarMensagem(pedido, { origem: `chat_${codigo}` });
-  } catch (e) {
-    throw Object.assign(new Error(A.mensagemDeErro(e) || 'Não consegui responder agora. Tente de novo em instantes.'), { publico: true });
+  let textoIA = '';
+  for (let volta = 0; volta < MAX_VOLTAS; volta++) {
+    let r;
+    try {
+      r = await A.criarMensagem(pedido, { origem: `chat_${codigo}` });
+    } catch (e) {
+      throw Object.assign(new Error(A.mensagemDeErro(e) || 'Não consegui responder agora. Tente de novo em instantes.'), { publico: true });
+    }
+    textoIA = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    const usos = (r.content || []).filter((b) => b.type === 'tool_use');
+    if (r.stop_reason !== 'tool_use' || !usos.length) break;
+    const resultados = [];
+    for (const u of usos) resultados.push(await usarFerramenta(companyId, user, u));
+    if (volta === MAX_VOLTAS - 2) resultados.push({ type: 'text', text: 'Limite de consultas desta pergunta atingido: responda agora com o que já tem.' });
+    pedido.messages = [...pedido.messages, { role: 'assistant', content: r.content }, { role: 'user', content: resultados }];
   }
-  const resposta = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim()
+  const resposta = textoIA
     || 'Não consegui responder agora. Tente perguntar de outro jeito.';
   await db.query(
     "INSERT INTO agentes_chat (company_id, codigo, user_id, papel, texto) VALUES ($1, $2, $3, 'pessoa', $4), ($1, $2, $3, 'agente', $5)",

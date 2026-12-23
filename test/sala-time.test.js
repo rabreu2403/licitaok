@@ -38,7 +38,7 @@ test('formatar: links internos viram <a>; externos, javascript: e HTML não', ()
 });
 
 test('ferramentas: ações só por propor_acao; modelo da sala é Sonnet', () => {
-  assert.deepStrictEqual(S.FERRAMENTAS.map((f) => f.name), ['buscar_editais', 'ver_edital', 'painel_gerente', 'propor_acao']);
+  assert.deepStrictEqual(S.FERRAMENTAS.map((f) => f.name), ['buscar_editais', 'ver_edital', 'consultar_documentos', 'painel_gerente', 'propor_acao']);
   assert.strictEqual(require('../src/ia-modelos').modelo('sala_time'), 'claude-sonnet-5-5');
   const agentes = T.AGENTES.map((a) => T.montar(a, null, []));
   const s = S.sistema(agentes, { name: 'Roberto', role: 'admin' });

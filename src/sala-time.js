@@ -5,7 +5,7 @@
  *
  * - Uma conversa por pessoa (sala_time). O Gerente do Bid recebe a pergunta e passa a palavra ao agente certo:
  *   cada trecho da resposta começa com [codigo] e vira uma bolha com o avatar desse agente.
- * - A IA consulta o banco por ferramentas (buscar_editais, ver_edital, painel). Nada de dados inventados.
+ * - A IA consulta o banco por ferramentas (buscar_editais, ver_edital, consultar_documentos, painel). Nada de dados inventados.
  * - Ações (mudar a situação, acompanhar, pedir parecer, revisão, proposta, minuta, documentos) NUNCA rodam
  *   sozinhas: a ferramenta só cria um pedido em sala_time_acoes e a pessoa clica em Confirmar. A ação roda em
  *   nome de quem confirmou (histórico da situação grava a pessoa, com o detalhe "pela Sala do Time").
@@ -57,9 +57,10 @@ const FERRAMENTAS = [
   },
   {
     name: 'ver_edital',
-    description: 'Tudo o que o time sabe de um edital: dados, acompanhamento, parecer da Alana, revisão do Machado, proposta do Precificador, minutas do Jurídico, documentos do Vinicius e o próximo passo do Gerente.',
+    description: 'Tudo o que o time sabe de um edital: dados, acompanhamento, parecer da Alana (condições, exigências, prazos, riscos), lista dos documentos guardados, revisão do Machado, proposta do Precificador, minutas do Jurídico, documentos do Vinicius e o próximo passo do Gerente.',
     input_schema: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: ID } },
   },
+  require('./documentos-texto').FERRAMENTA,
   {
     name: 'painel_gerente',
     description: 'Painel do Gerente do Bid: editais acompanhados em andamento, com prazo, alertas e próximo passo de cada um (ordem de prazo).',
@@ -153,11 +154,18 @@ async function verEdital(companyId, user, inp) {
     publicado: dataBr(l.data_publicacao), abertura: dataBr(l.data_abertura), prazo_propostas: dataBr(l.data_encerramento), nota_aderencia: l.nota,
     acompanhamento: l.status ? { situacao: SITUACOES[l.status], apelido: l.apelido, gestor_do_bid: l.gestor, cnpj: l.cnpj, notas: corta(l.notas, 500) } : 'não acompanhado',
   };
+  const docs = await require('./documentos-texto').listar(companyId, lid);
+  out.documentos_guardados = docs.length ? docs.map((d) => `${d.titulo}${d.enviado ? ` (enviado pela equipe em ${dataBr(d.em)})` : ''}`) : 'nenhum';
   const P = require('./parecer');
   const p = await P.obter(companyId, lid);
   if (p) {
     const c = p.conteudo || {};
     out.parecer_alana = { status: p.status, revisao: p.revisao, veredito: c.veredito, motivo: corta(c.motivo_veredito, 400), resumo: corta(c.resumo, 900),
+      feito_em: dataBr(p.atualizado_em), base: corta(c.base, 400), arquivos_lidos: (p.arquivos || []).slice(0, 8).map((x) => corta(x, 120)),
+      condicoes: (c.condicoes || []).slice(0, 12).map((x) => corta(`${x.item}: ${x.valor}`, 220)),
+      exigencias: (c.exigencias || []).slice(0, 20).map((x) => corta(`${x.descricao}${x.onde ? ` (${x.onde})` : ''}`, 260)),
+      prazos: (c.prazos || []).slice(0, 10).map((x) => corta(`${x.evento}: ${x.quando}`, 200)),
+      pontos_atencao: (c.pontos_atencao || []).slice(0, 8).map((x) => corta(x, 220)),
       riscos: (c.riscos || []).slice(0, 5).map((x) => corta(typeof x === 'string' ? x : x.descricao || JSON.stringify(x), 200)),
       faltando: (p.faltando || []).length ? p.faltando : undefined, erro: p.status === 'erro' ? p.erro : undefined, tela: `/time/alana/parecer/${lid}` };
   }
@@ -391,6 +399,9 @@ function sistema(agentes, user) {
 - Cada trecho da resposta começa com o código do agente que fala, entre colchetes, no começo da linha: [gerente], [alana], [machado], [precificador], [juridico] ou [vinicius]. O Gerente do Bid recebe a pergunta; passe a palavra a quem entende do assunto (parecer = alana; riscos e estratégia = machado; preço e proposta = precificador; impugnação, recurso, defesa = juridico; documentos e certidões = vinicius; prazos, situação e próximo passo = gerente). Em geral fala um agente só; no máximo três trechos.
 - Português do Brasil, curto e direto: frases simples, listas com "- ", sem tabelas nem títulos.
 - Use SÓ dados das ferramentas e da conversa. Antes de falar de um edital, consulte (buscar_editais / ver_edital). Não invente números, prazos nem pareceres. Se não houver, diga que não há.
+- Pergunta sobre o que o edital diz (consórcio, atestado, garantia, visita, prazo de entrega, multa...): veja o parecer em ver_edital e, se ele não responder com clareza, use consultar_documentos ANTES de dizer que não sabe. Ao responder, diga o documento e a página. Se o documento não falar do assunto, diga que procurou e não achou.
+- Os dados mudam: arquivos podem ter sido enviados e pareceres refeitos depois das mensagens antigas desta conversa. Vale o que a ferramenta devolver agora, não o que foi dito antes.
+- Para enviar edital, TR ou anexo que falta: página do edital (/licitacoes/ID), "Documentos do edital", botão "Enviar arquivo".
 - Cite editais com link no formato [apelido ou objeto curto](/licitacoes/ID) e as telas com links do mesmo jeito (ex.: [parecer](/time/alana/parecer/ID)).
 - Nota de aderência vai de 1 a 5 (5 = muito aderente ao perfil da empresa).
 - ACESSO: a pessoa só pode saber dos editais acompanhados pelas empresas (CNPJs) em que está habilitada. As ferramentas já escondem os outros. Se ela citar um edital (pelo número ou id) que ver_edital disser que está SEM ACESSO, informe só qual empresa acompanha e quem é o Gestor do Bid (vêm na resposta da ferramenta) e mais nada do processo (nem situação, parecer, prazo, preço, documentos); diga que o administrador libera o acesso em Usuários.
@@ -451,7 +462,7 @@ async function conversar(companyId, user, texto) {
     const msgs = mensagensEnxutas(hist, pergunta);
     const A = require('./assistente');
     const ctx = { acoes: [] };
-    const executores = { buscar_editais: buscarEditais, ver_edital: verEdital, painel_gerente: painelGerente, propor_acao: (c, u, i) => proporAcao(c, u, i, ctx) };
+    const executores = { buscar_editais: buscarEditais, ver_edital: verEdital, consultar_documentos: require('./documentos-texto').consultar, painel_gerente: painelGerente, propor_acao: (c, u, i) => proporAcao(c, u, i, ctx) };
     let r; let final = '';
     for (let volta = 0; volta < MAX_VOLTAS; volta++) {
       try {
