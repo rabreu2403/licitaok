@@ -23,9 +23,10 @@ const MEMORIA_MB = Number(process.env.PDF_MEMORIA_MB || 768);
 
 /**
  * buf (Buffer/Uint8Array) -> texto, lido aqui mesmo. opcoes.maxPaginas limita páginas lidas (padrão 1500).
+ * opcoes.separador: texto entre as páginas (padrão linha em branco).
  * opcoes.prazoMs: para de ler quando o tempo acaba e devolve o que já leu (sem travar a fonte).
  */
-async function textoDoPdfAqui(buf, { maxPaginas = 1500, prazoMs = 10 * 60 * 1000 } = {}) {
+async function textoDoPdfAqui(buf, { maxPaginas = 1500, prazoMs = 10 * 60 * 1000, separador = '\n\n' } = {}) {
   const { getDocument } = await carregar();
   const data = buf instanceof Uint8Array && !Buffer.isBuffer(buf) ? buf : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
   const doc = await getDocument({ data: new Uint8Array(data), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
@@ -51,7 +52,7 @@ async function textoDoPdfAqui(buf, { maxPaginas = 1500, prazoMs = 10 * 60 * 1000
   } finally {
     await doc.destroy();
   }
-  return paginas.join('\n\n');
+  return paginas.join(separador);
 }
 
 // Fila: um PDF por vez no app inteiro (várias fontes coletam ao mesmo tempo; cada PDF pode ter 150 MB).
