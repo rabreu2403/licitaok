@@ -86,7 +86,7 @@ async function material(companyId, licitacaoId) {
     cnpjId = p && p.id;
   }
   const { rows: docs } = cnpjId ? await db.query(
-    `SELECT id, tipo, titulo, validade, nome_arquivo, mime, tamanho FROM documentos_empresa
+    `SELECT id, tipo, titulo, cliente, objeto, validade, nome_arquivo, mime, tamanho FROM documentos_empresa
       WHERE company_id = $1 AND cnpj_id = $2 AND ativo ORDER BY tipo, criado_em DESC`, [companyId, cnpjId]) : { rows: [] };
   const { rows: [cn] } = cnpjId ? await db.query('SELECT cnpj, razao_social FROM empresa_cnpjs WHERE id = $1', [cnpjId]) : { rows: [] };
   return { l, cnpjId, cnpj: cn || null, docs };
@@ -108,9 +108,9 @@ async function montarPedido(companyId, licitacaoId, pedidoAjuste) {
       title: `${V.POR_TIPO.get(d.tipo).nome}: ${d.titulo || d.nome_arquivo}`.slice(0, 200) });
   }
   const dt = (v) => (v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'sem validade');
-  const cofre = V.TIPOS.map((t) => {
+  const cofre = V.TIPOS.filter((t) => !t.opcional || docs.some((d) => d.tipo === t.tipo)).map((t) => {
     const ds = docs.filter((d) => d.tipo === t.tipo);
-    return `- ${t.nome}: ${ds.length ? ds.map((d) => `${d.titulo || d.nome_arquivo} (${t.validade ? `válido até ${dt(d.validade)}` : 'enviado'})`).join('; ') : 'NÃO ENVIADO AO COFRE'}`;
+    return `- ${t.nome}: ${ds.length ? ds.map((d) => `${d.titulo || d.nome_arquivo} (${t.validade ? `válido até ${dt(d.validade)}` : 'enviado'}${d.tamanho ? '' : ', sem arquivo'})${d.objeto ? ` objeto: ${d.objeto.slice(0, 400)}` : ''}`).join('; ') : 'NÃO ENVIADO AO COFRE'}`;
   }).join('\n');
   const valor = l.valor_estimado ? Number(l.valor_estimado).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'não informado';
   content.push({

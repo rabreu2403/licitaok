@@ -4,7 +4,7 @@
 <p class="muted" style="max-width:900px">O Agente Vinicius guarda a documentação padrão de edital de cada CNPJ, avisa antes de cada documento vencer e confere o que cada edital acompanhado pede. Todo dia, a partir das 8h, ele pede por e-mail o que está vencido, vence em até 15 dias ou falta, a quem cuida de cada tipo de documento.</p>
 <% if (!agente.ativo) { %><div class="flash aviso">O Agente Vinicius está pausado: o cofre continua funcionando, mas ele não envia pedidos. <a href="/time#vinicius">Ative no Time de Licitação</a>.</div><% } %>
 <nav class="abas"><a href="#cofre" class="on">Cofre por CNPJ</a><a href="#editais">Editais acompanhados (<%= editais.length %>)</a><a href="#responsaveis">Quem cuida de cada documento</a><a href="#pedidos">Pedidos enviados</a></nav>
-<% const rot = { ok: ['ok', 'em dia'], vencendo: ['warn', 'vence em breve'], vencido: ['danger', 'vencido'], faltando: ['danger', 'falta'], sem_validade: ['warn', 'sem validade'], vence_antes: ['warn', 'vence antes da sessão'] }; %>
+<% const rot = { ok: ['ok', 'em dia'], vencendo: ['warn', 'vence em breve'], vencido: ['danger', 'vencido'], faltando: ['danger', 'falta'], nenhum: ['claro', 'nenhuma'], sem_validade: ['warn', 'sem validade'], vence_antes: ['warn', 'vence antes da sessão'] }; %>
 <section id="cofre">
 <% if (!cnpjs.length) { %><div class="card vazio">Cadastre os CNPJs da empresa no <a href="/empresa/perfil">Perfil</a> para guardar os documentos.</div><% } %>
 <% for (const c of cnpjs) { %>
@@ -18,8 +18,8 @@
       <td>
         <% if (!t.docs.length) { %><span class="muted">—</span><% } %>
         <% for (const d of t.docs) { %>
-          <div class="vin-doc"><a href="/time/vinicius/documento/<%= d.id %>"><%= d.titulo || d.nome_arquivo %></a>
-            <small class="muted"><%= d.validade ? 'válido até ' + data(d.validade) : (t.validade ? 'sem validade' : '') %><%= d.autor ? ' · ' + d.autor : '' %></small>
+          <div class="vin-doc"><% if (d.tamanho === 0) { %><span><%= d.titulo || t.nome %> <small class="muted">(sem arquivo)</small></span><% } else { %><a href="/time/vinicius/documento/<%= d.id %>"><%= d.titulo || d.nome_arquivo %></a><% } %>
+            <small class="muted"><%= d.validade ? 'válido até ' + dataSimples(d.validade) : (t.validade ? 'sem validade' : '') %><%= d.autor ? ' · ' + d.autor : '' %></small>
             <form method="post" action="/time/vinicius/documento/<%= d.id %>/arquivar" onsubmit="return confirm('Arquivar este documento? Ele continua guardado, só sai da lista.')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link" title="Arquivar">arquivar</button></form>
           </div>
         <% } %>
@@ -28,7 +28,7 @@
         <form method="post" action="/time/vinicius/documentos?_csrf=<%= csrf %>" enctype="multipart/form-data" class="vin-envio">
           <input type="hidden" name="cnpj_id" value="<%= c.id %>"><input type="hidden" name="tipo" value="<%= t.tipo %>">
           <input type="file" name="arquivo" required aria-label="Arquivo de <%= t.nome %>">
-          <% if (t.varios) { %><input name="titulo" placeholder="Ex.: Atestado Cemig 2025" maxlength="200"><% } %>
+          <% if (t.varios) { %><input name="titulo" placeholder="<%= t.opcional ? 'Nome da certidão' : 'Ex.: Atestado Cemig 2025' %>" maxlength="200"><% } %>
           <% if (t.validade) { %><label class="vin-val">Validade <input type="date" name="validade" required></label><% } %>
           <button class="btn sec">Enviar</button>
         </form>
@@ -36,7 +36,7 @@
     </tr>
   <% } %>
   </tbody></table>
-  <p class="muted"><small>Arquivos de até <%= MAX_DOC_MB %> MB. Uma versão nova substitui a anterior na lista (a anterior fica arquivada). Atestados podem ser vários.</small></p>
+  <p class="muted"><small>Arquivos de até <%= MAX_DOC_MB %> MB. Uma versão nova substitui a anterior na lista (a anterior fica arquivada). Atestados podem ser vários. Nome, descrição e emissão automática das certidões, e cliente e objeto dos atestados, ficam em <a href="/documentos/certidoes">Documentos</a>.</small></p>
 </section>
 <% } %>
 </section>

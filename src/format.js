@@ -7,6 +7,8 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 
 const data = (d) => (d ? dtf.format(new Date(d)) : '—');
 const dataHora = (d) => (d ? dtfh.format(new Date(d)) : '—');
+// Coluna DATE em texto (AAAA-MM-DD): sem passar por fuso, que mostrava o dia anterior.
+const dataSimples = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
 const moeda = (v) => (v === null || v === undefined || v === '' ? 'Não informado' : brl.format(Number(v)));
 const resumo = (s, n = 280) => { s = String(s || ''); return s.length > n ? `${s.slice(0, n).trim()}…` : s; };
 function prazo(d) {
@@ -19,4 +21,4 @@ function prazo(d) {
   return { txt: `Encerra em ${dias} dias`, cls: 'ok' };
 }
 
-module.exports = { data, dataHora, moeda, resumo, prazo };
+module.exports = { data, dataSimples, dataHora, moeda, resumo, prazo };

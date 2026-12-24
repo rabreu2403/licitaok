@@ -102,7 +102,9 @@ router.get('/processos/:lid', async (req, res, next) => {
       tot.minimo += q * (Number(i.preco_minimo) || 0);
     }
     const chkResumo = { total: checklist.rows.filter((c) => c.situacao !== 'nao_aplica').length, ok: checklist.rows.filter((c) => c.situacao === 'atendido').length };
+    const atestados = etapa === 3 ? await require('../atestados').paraEdital(ci, req.lic) : null;
     res.render('processo', {
+      atestados,
       ...equipe, lic: req.lic, etapa, etapas: etapas.rows, atual, usuarios: usuarios.rows, checklist: checklist.rows, chkResumo,
       docs: docs.rows, quest: quest.rows, itens: itens.rows, tot, cont: cont.rows, prog: P.progresso(etapas.rows), P, MAX_MB,
       parecer, parecerIA, arquivos, arqSit, formatarCnpj: require('../perfil').formatarCnpj,
@@ -123,6 +125,15 @@ router.post('/processos/:lid/parecer', async (req, res, next) => {
 
 router.get('/processos/:lid/parecer.pdf', async (req, res, next) => {
   try { await require('../parecer-pdf').enviar(req, res, req.lic.licitacao_id); } catch (e) { next(e); }
+});
+
+// ---------- Atestados da empresa x exigências técnicas (IA) ----------
+router.post('/processos/:lid/atestados', async (req, res, next) => {
+  try {
+    const r = await require('../atestados').verificar(req.user, req.lic.licitacao_id);
+    flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'A IA está conferindo os atestados com o edital. Fica pronto em cerca de 1 minuto; atualize a página.' : r.erro);
+    voltar(req, res, 3, '#atestados');
+  } catch (e) { next(e); }
 });
 
 // ---------- Situação da etapa ----------

@@ -34,6 +34,7 @@
  *
  * Casos de sucesso (catalogo_casos, lidos dos documentos da empresa): edital parecido com um caso ganha +1
  *   (máximo 5) quando já tem produto/serviço confirmado, ou vai para "A verificar" quando não tem.
+ * Atestados de clientes (menu Documentos, src/atestados.js) valem do mesmo jeito que os casos de sucesso.
  * Editais acompanhados (favoritos em análise, vai participar, proposta enviada, ganhou, perdeu) valem como casos
  *   automáticos: edital parecido (4+ palavras específicas em comum, semelhança ≥ LIMITE_ACOMPANHADO) ganha +1 ou vai
  *   para "A verificar". Nunca baixa a nota do perfil.
@@ -391,15 +392,18 @@ function calcularNotaBase(edital0, perfil) {
   // Casos de sucesso parecidos com o edital (Catálogo Inteligente, etapa 2).
   // Editais que a equipe acompanha também ensinam (aprendizado positivo, dez/2026): um edital parecido sobe +1
   // ou vai para "A verificar", do mesmo jeito que um caso de sucesso. Nunca baixa a nota do perfil.
-  const sucesso = casosNoObjeto(edital, perfil);
+  const doCatalogo = casosNoObjeto(edital, perfil);
+  const sucesso = doCatalogo.filter((k) => k.tipo !== 'atestado');
+  const atest = doCatalogo.filter((k) => k.tipo === 'atestado');
   const acomp = acompanhadosNoObjeto(edital, perfil);
-  const casos = [...sucesso, ...acomp];
+  const casos = [...sucesso, ...atest, ...acomp];
   const txtCasos = [
     sucesso.length ? `parecido com o caso de sucesso ${sucesso.map(rotuloCaso).join('; ')}` : '',
+    atest.length ? `parecido com o atestado de capacidade técnica de ${atest.map(rotuloCaso).join('; ')}` : '',
     acomp.length ? `parecido com ${acomp.length > 1 ? 'os editais acompanhados' : 'o edital acompanhado'} ${acomp.map((k) => `"${k.titulo}" (${ROTULO_STATUS[k.status] || k.status})`).join('; ')}` : '',
   ].filter(Boolean).join(' e ');
   const motivoCasos = casos.length ? ` Também ${txtCasos}.` : '';
-  const nomesCasos = [...sucesso.map((k) => `Caso: ${k.titulo}`), ...acomp.map((k) => `Acompanhado: ${k.titulo}`)];
+  const nomesCasos = [...sucesso.map((k) => `Caso: ${k.titulo}`), ...atest.map((k) => `Atestado: ${k.titulo}`), ...acomp.map((k) => `Acompanhado: ${k.titulo}`)];
   // Palavra especial + produto confirmado: 5+ com estrela (vale mais que a combinação).
   if (palavrasEsp.length && r.notaBase >= 3) {
     return { nota: 5, termos: r.termos, especiais: palavrasEsp, catalogo: [], verificar: false,
@@ -485,7 +489,7 @@ function casosNoObjeto(edital, perfil) {
       const comuns = esp.filter((x) => obj.has(x));
       parecido = comuns.length >= MIN_COMUNS_CASO && comuns.length / esp.length >= 0.6;
     }
-    if (parecido) out.push({ titulo: k.titulo, orgao: k.orgao, ano: k.ano, achados });
+    if (parecido) out.push({ titulo: k.titulo, orgao: k.orgao, ano: k.ano, achados, tipo: k.tipo });
   }
   return out.slice(0, 3);
 }
@@ -678,6 +682,9 @@ async function carregarPerfis(companyId) {
                FROM catalogo_itens ci WHERE ci.cnpj_id = e.id AND ci.status <> 'recusado') AS catalogo,
             (SELECT coalesce(json_agg(json_build_object('titulo', k.titulo, 'orgao', k.orgao, 'ano', k.ano, 'objeto', k.objeto, 'termos', k.termos) ORDER BY k.id), '[]')
                FROM catalogo_casos k WHERE k.cnpj_id = e.id AND k.ativo) AS casos,
+            (SELECT coalesce(json_agg(json_build_object('titulo', d.cliente, 'ano', extract(year FROM d.emitido_em)::int, 'objeto', d.objeto, 'termos', d.termos, 'tipo', 'atestado') ORDER BY d.id), '[]')
+               FROM documentos_empresa d WHERE d.company_id = e.company_id AND d.cnpj_id = e.id AND d.tipo = 'atestados' AND d.ativo
+                AND d.objeto IS NOT NULL AND d.cliente IS NOT NULL) AS atestados,
             (SELECT coalesce(json_agg(json_build_object('id', x.licitacao_id, 'objeto', x.objeto, 'status', x.status) ORDER BY x.licitacao_id), '[]')
                FROM (SELECT f.licitacao_id, l.objeto, f.status FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
                       WHERE f.company_id = e.company_id -- todos os CNPJs: a empresa decidiu acompanhar
@@ -707,7 +714,7 @@ async function carregarPerfis(companyId) {
         especiais: r.palavras_especiais || [],
         combinacoes: r.palavras_combinadas || [],
         // Casos de sucesso (etapa 2): edital parecido ganha +1 ou vai para "A verificar".
-        casos: (r.casos || []).map((k) => ({ ...k, termos: k.termos || [], radicais: radicais(k.objeto) })),
+        casos: [...(r.casos || []), ...(r.atestados || [])].map((k) => ({ ...k, termos: k.termos || [], radicais: radicais(k.objeto) })),
         // Editais acompanhados (aprendizado positivo): parecidos sobem +1 ou vão para "A verificar".
         acompanhados: (r.acompanhados || []).filter((k) => k.objeto).map((k) => ({
           licitacaoId: k.id, status: k.status, titulo: String(k.objeto).replace(/\s+/g, ' ').slice(0, 90), objeto: k.objeto, radicais: radicais(k.objeto) })),

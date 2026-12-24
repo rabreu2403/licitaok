@@ -24,6 +24,8 @@ const TIPOS = [
   { tipo: 'estadual', nome: 'Certidão da Fazenda Estadual', validade: true, grupo: 'fiscal', re: /fazenda estadual|fazenda do estado|tributos estaduais|regularidade (fiscal )?estadual|\bicms\b/ },
   { tipo: 'municipal', nome: 'Certidão da Fazenda Municipal', validade: true, grupo: 'fiscal', re: /fazenda municipal|tributos municipais|regularidade (fiscal )?municipal|\biss\b|\bissqn\b/ },
   { tipo: 'falencia', nome: 'Certidão negativa de falência e recuperação judicial', validade: true, grupo: 'economico_financeira', re: /falencia|recuperacao judicial|concordata|insolvencia/ },
+  // Certidões fora da lista padrão (menu Documentos). Opcional: não aparece como "falta" quando não há nenhuma.
+  { tipo: 'outra_certidao', nome: 'Outras certidões', validade: true, grupo: 'outros', varios: true, opcional: true, re: /(?!)/ },
   { tipo: 'balanco', nome: 'Balanço patrimonial e demonstrações contábeis', validade: true, grupo: 'economico_financeira', re: /balanco|demonstracoes contabeis|demonstracao contabil|indices? (de liquidez|contabe|de solvencia|de endividamento)|liquidez (geral|corrente)|patrimonio liquido|capital social minimo/ },
   { tipo: 'atestados', nome: 'Atestados de capacidade técnica', validade: false, grupo: 'tecnica', varios: true, re: /atestado|capacidade tecnica|acervo tecnico|certidao de acervo|\bcat\b/ },
   { tipo: 'registro_conselho', nome: 'Registro no conselho profissional (CREA, CRA, CRC...)', validade: true, grupo: 'tecnica', re: /\bcrea\b|\bcau\b|\bcra\b|\bcrc\b|conselho regional|conselho profissional|entidade profissional competente/ },
@@ -70,7 +72,7 @@ async function cnpjsDaEmpresa(companyId) {
 async function cofre(companyId) {
   const [cnpjs, { rows: docs }, { rows: resp }] = await Promise.all([
     cnpjsDaEmpresa(companyId),
-    db.query(`SELECT d.id, d.cnpj_id, d.tipo, d.titulo, d.validade, d.nome_arquivo, d.tamanho, d.criado_em, u.name AS autor
+    db.query(`SELECT d.id, d.cnpj_id, d.tipo, d.titulo, d.validade::text AS validade, d.emissao_automatica, d.nome_arquivo, d.tamanho, d.criado_em, u.name AS autor
                 FROM documentos_empresa d LEFT JOIN users u ON u.id = d.enviado_por
                WHERE d.company_id = $1 AND d.ativo ORDER BY d.criado_em DESC`, [companyId]),
     db.query('SELECT r.tipo, r.user_id, u.name FROM documentos_responsaveis r LEFT JOIN users u ON u.id = r.user_id WHERE r.company_id = $1', [companyId]),
@@ -80,10 +82,11 @@ async function cofre(companyId) {
     ...c,
     tipos: TIPOS.map((t) => {
       const lista = docs.filter((d) => d.cnpj_id === c.id && d.tipo === t.tipo).map((d) => ({ ...d, situacao: situacao(d), dias: dias(d.validade) }));
-      let sit = 'faltando';
+      let sit = t.opcional ? 'nenhum' : 'faltando';
       if (lista.length) {
         const ordem = ['ok', 'sem_validade', 'vencendo', 'vencido'];
-        sit = lista.map((d) => d.situacao).sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b))[0];
+        const piorPrimeiro = t.opcional ? -1 : 1; // "outras" são documentos diferentes entre si: vale o pior
+        sit = lista.map((d) => d.situacao).sort((a, b) => piorPrimeiro * (ordem.indexOf(a) - ordem.indexOf(b)))[0];
       }
       return { ...t, docs: lista, situacao: sit, responsavel: responsaveis.get(t.tipo) || null };
     }),
@@ -91,21 +94,33 @@ async function cofre(companyId) {
   return { cnpjs: porCnpj, responsaveis };
 }
 
-async function guardar(companyId, { cnpjId, tipo, titulo, validade, arquivo }, user) {
+/**
+ * Guarda um documento. `semArquivo`: aceita cadastro sem o arquivo (menu Documentos). `substitui`: id que a versão nova arquiva
+ * (tipos que podem ter vários). Certidão nova sem descrição/emissão automática informadas herda as da anterior.
+ */
+async function guardar(companyId, { cnpjId, tipo, titulo, validade, arquivo, semArquivo = false, substitui = null, descricao, automatica, cliente = null, objeto = null, emitidoEm = null, termos = [] }, user) {
   if (!ehTipo(tipo)) throw Object.assign(new Error('Tipo de documento inválido.'), { publico: true });
   const { rows: [c] } = await db.query('SELECT id FROM empresa_cnpjs WHERE id = $1 AND company_id = $2', [Number(cnpjId) || 0, companyId]);
   if (!c) throw Object.assign(new Error('Escolha um CNPJ da empresa.'), { publico: true });
   const t = POR_TIPO.get(tipo);
   const val = /^\d{4}-\d{2}-\d{2}$/.test(String(validade || '')) ? validade : null;
   if (t.validade && !val) throw Object.assign(new Error('Informe a validade do documento.'), { publico: true });
+  if (!arquivo && !semArquivo) throw Object.assign(new Error('Selecione o arquivo do documento.'), { publico: true });
   return db.tx(async (q) => {
+    const { rows: [ant] } = t.varios ? { rows: [] } : await q.query(
+      'SELECT titulo, descricao, emissao_automatica FROM documentos_empresa WHERE company_id = $1 AND cnpj_id = $2 AND tipo = $3 AND ativo ORDER BY id DESC LIMIT 1', [companyId, c.id, tipo]);
     // Tipos de um documento só (certidões, contrato...): a versão nova arquiva a anterior.
     if (!t.varios) await q.query('UPDATE documentos_empresa SET ativo = false WHERE company_id = $1 AND cnpj_id = $2 AND tipo = $3 AND ativo', [companyId, c.id, tipo]);
+    else if (substitui) await q.query('UPDATE documentos_empresa SET ativo = false WHERE id = $4 AND company_id = $1 AND cnpj_id = $2 AND tipo = $3', [companyId, c.id, tipo, substitui]);
     const { rows: [d] } = await q.query(
-      `INSERT INTO documentos_empresa (company_id, cnpj_id, tipo, titulo, validade, nome_arquivo, mime, tamanho, conteudo, enviado_por)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-      [companyId, c.id, tipo, titulo ? String(titulo).slice(0, 200) : null, val, String(arquivo.nome).slice(0, 250), arquivo.mime || null,
-        arquivo.buffer.length, arquivo.buffer, user ? user.id : null]);
+      `INSERT INTO documentos_empresa (company_id, cnpj_id, tipo, titulo, validade, nome_arquivo, mime, tamanho, conteudo, enviado_por,
+         descricao, emissao_automatica, cliente, objeto, emitido_em, termos)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+      [companyId, c.id, tipo, titulo ? String(titulo).slice(0, 200) : (descricao === undefined && ant ? ant.titulo : null), val,
+        arquivo ? String(arquivo.nome).slice(0, 250) : '', arquivo ? arquivo.mime || null : null,
+        arquivo ? arquivo.buffer.length : 0, arquivo ? arquivo.buffer : Buffer.alloc(0), user ? user.id : null,
+        descricao === undefined ? (ant ? ant.descricao : null) : descricao, automatica === undefined ? !!(ant && ant.emissao_automatica) : automatica,
+        cliente, objeto, emitidoEm, termos]);
     return d.id;
   });
 }
@@ -116,7 +131,7 @@ async function arquivar(companyId, docId) {
 }
 
 async function conteudo(companyId, docId) {
-  const { rows: [d] } = await db.query('SELECT nome_arquivo, mime, conteudo FROM documentos_empresa WHERE id = $1 AND company_id = $2', [docId, companyId]);
+  const { rows: [d] } = await db.query('SELECT nome_arquivo, mime, conteudo FROM documentos_empresa WHERE id = $1 AND company_id = $2 AND tamanho > 0', [docId, companyId]);
   return d || null;
 }
 
@@ -153,7 +168,8 @@ function itensDoChecklist({ cnpj_id, conteudo }, cofre, sessao) {
   const cnpj = (cofre && cofre.cnpjs || []).find((c) => c.id === cnpj_id) || null;
   const itens = exigidos.map((e) => {
     const t = POR_TIPO.get(e.tipo);
-    const docs = cnpj ? cnpj.tipos.find((x) => x.tipo === e.tipo).docs : [];
+    // Cadastro sem arquivo (tamanho 0) não serve para habilitação: continua faltando.
+    const docs = cnpj ? cnpj.tipos.find((x) => x.tipo === e.tipo).docs.filter((d) => d.tamanho !== 0) : [];
     let sit = 'faltando';
     if (docs.length) {
       const s = docs.map((d) => situacao(d, { ate: sessao }));
@@ -261,9 +277,15 @@ async function rotinaEmpresa(companyId, { agora = new Date() } = {}) {
   const itens = [];
   if (agente.gatilhos.includes('documento_vencendo')) {
     const { cnpjs } = await cofre(companyId);
+    // Certidões: com uma pessoa responsável configurada (menu Documentos), quem pede a renovação é src/certidoes.js.
+    const Cert = require('./certidoes');
+    const temResponsavel = !!((await Cert.config(companyId)) || {}).email;
     for (const c of cnpjs) {
       for (const t of c.tipos) {
+        const ehCertidao = Cert.CODIGOS.includes(t.tipo);
+        if (ehCertidao && temResponsavel) continue;
         for (const d of t.docs) {
+          if (ehCertidao && d.emissao_automatica) continue;
           if (d.situacao === 'vencido') itens.push({ cnpjId: c.id, cnpj: c.cnpj, tipo: t.tipo, motivo: 'vencido' });
           else if (d.situacao === 'vencendo' && d.dias <= PEDIR_VENCENDO_DIAS) itens.push({ cnpjId: c.id, cnpj: c.cnpj, tipo: t.tipo, motivo: 'vencendo', detalhe: `vence em ${d.dias} dia(s)` });
         }
@@ -279,6 +301,7 @@ async function rotinaEmpresa(companyId, { agora = new Date() } = {}) {
         if (i.situacao === 'ok') continue;
         // Vencido e vencendo do cofre já entram acima; aqui o que é específico do edital.
         if (i.situacao === 'vencido' && agente.gatilhos.includes('documento_vencendo')) continue;
+        if (i.situacao === 'vence_antes' && i.docs.some((d) => d.emissao_automatica)) continue; // renova sozinha
         itens.push({ cnpjId: ch.cnpj.id, cnpj: ch.cnpj.cnpj, tipo: i.tipo, licitacaoId: l.licitacao_id, edital: ch.licitacao.objeto, motivo: i.situacao });
       }
     }

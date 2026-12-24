@@ -201,11 +201,13 @@ async function ancoras(cnpj, { fetch, soCache = false } = {}) {
   const { rows: itens } = await db.query(
     "SELECT id, nome, sinonimos FROM catalogo_itens WHERE cnpj_id = $1 AND status = 'confirmado'", [cnpj.id]);
   const { rows: casos } = await db.query('SELECT id, titulo, objeto FROM catalogo_casos WHERE cnpj_id = $1 AND ativo', [cnpj.id]);
+  const { rows: atestados } = await db.query(
+    "SELECT id, cliente AS titulo, objeto FROM documentos_empresa WHERE company_id = $1 AND cnpj_id = $2 AND tipo = 'atestados' AND ativo AND objeto IS NOT NULL AND cliente IS NOT NULL", [cnpj.company_id, cnpj.id]);
 
   const textoItem = (it) => `${it.nome}${(it.sinonimos || []).length ? `: ${it.sinonimos.join(', ')}` : ''}`;
   const textoCaso = (k) => `${k.titulo}. ${k.objeto}`;
   const comentarios = irr.map((r) => limpo(r.comentario)).filter((c) => c.length >= 12);
-  const tv = await vetoresDeTextos([...itens.map(textoItem), ...casos.map(textoCaso), ...comentarios], { fetch, soCache });
+  const tv = await vetoresDeTextos([...itens.map(textoItem), ...casos.map(textoCaso), ...atestados.map((k) => k.objeto), ...comentarios], { fetch, soCache });
 
   const pos = [];
   const neg = [];
@@ -220,6 +222,10 @@ async function ancoras(cnpj, { fetch, soCache = false } = {}) {
   for (const k of casos) {
     const v = tv.get(limpo(textoCaso(k)));
     if (v) pos.push({ ref: `c${k.id}`, tipo: 'caso', rotulo: `o caso de sucesso "${curto(k.titulo, 60)}"`, v });
+  }
+  for (const k of atestados) {
+    const v = tv.get(limpo(k.objeto));
+    if (v) pos.push({ ref: `a${k.id}`, tipo: 'caso', rotulo: `o atestado de "${curto(k.titulo, 60)}"`, v });
   }
   for (const r of irr) {
     if (r.vetor) neg.push({ ref: `e${r.licitacao_id}`, tipo: 'irrelevante', rotulo: `o edital sem relevância "${curto(r.objeto)}"`, v: deBytes(r.vetor) });

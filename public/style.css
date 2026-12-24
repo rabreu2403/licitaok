@@ -312,7 +312,7 @@ h2 { letter-spacing: -.01em; }
 .marca { display: inline-flex; align-items: center; gap: .5rem; color: #fff; font-size: 1.3rem; letter-spacing: -.03em; }
 .marca span { color: var(--lima); }
 .marca i { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--lima); color: var(--sobre-lima); font-style: normal; font-size: .95rem; font-weight: 800; }
-.menu a { color: #bfd3cb; padding: .45rem .85rem; border-radius: 999px; }
+.menu a { color: #bfd3cb; padding: .45rem .65rem; border-radius: 999px; }
 .menu a.on, .menu a:hover { background: rgba(255,255,255,.1); }
 .menu .badge { background: var(--lima); color: var(--sobre-lima); }
 .menu .qtd { font-weight: 800; color: #fff; }
@@ -957,3 +957,10 @@ span.ag-chave { cursor: default; }
 .aviso-deslizar[hidden], .aviso-deslizar button[hidden] { display: none; }
 .aviso-deslizar button { font: inherit; font-weight: 700; color: #c8f169; background: none; border: 0; padding: .4rem 0; cursor: pointer; }
 @media (max-width: 700px) { .aviso-deslizar { left: 16px; transform: none; max-width: calc(100vw - 104px); } }
+
+/* Documentos: certidões e atestados */
+.doc-tabela form { margin: 0; }
+.doc-acao summary { cursor: pointer; color: var(--pri); font-size: .9rem; }
+.doc-acao .form { padding: .6rem 0 .8rem; min-width: 220px; }
+.doc-rotulo { display: none; }
+@media (max-width: 760px) { .doc-rotulo { display: inline; color: var(--muted); } }

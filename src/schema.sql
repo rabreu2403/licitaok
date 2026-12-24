@@ -1511,3 +1511,32 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_reserva_hash TEXT[] NOT NULL DEF
 -- A pós-coleta pergunta a toda hora "o que mudou desde a última rodada?" (republicados, notas). Sem este índice cada
 -- pergunta lia a tabela licitacoes inteira (270 MB) e tirava do cache o que as telas usam (24/12/2026).
 CREATE INDEX IF NOT EXISTS licitacoes_updated_idx ON licitacoes (updated_at);
+
+-- Gestão de documentos (menu Documentos): certidões e atestados ficam na mesma tabela do cofre do Vinicius, para o
+-- checklist de cada edital, o Machado e a Alana enxergarem os mesmos documentos. Cadastro sem arquivo: tamanho 0. (24/12/2026)
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS descricao TEXT;
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS emissao_automatica BOOLEAN NOT NULL DEFAULT false; -- true = não pede renovação
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS renovacao_pedida_em TIMESTAMPTZ;
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS renovacao_pedida_para TEXT;
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS cliente TEXT;      -- atestados
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS objeto TEXT;       -- atestados
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS emitido_em DATE;   -- atestados
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS termos TEXT[] NOT NULL DEFAULT '{}'; -- atestados: o que ele comprova
+-- Quem emite as certidões na empresa (pode não ser usuário do LicitaOK) e com quantos dias de antecedência avisar.
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS certidoes_dias_antes INTEGER NOT NULL DEFAULT 15;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS certidoes_responsavel_nome TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS certidoes_responsavel_email TEXT;
+-- Conferência da IA: os atestados do CNPJ atendem às exigências técnicas do edital? (src/atestados.js)
+CREATE TABLE IF NOT EXISTS atestados_verificacoes (
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  cnpj_id        INTEGER REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  status         TEXT NOT NULL DEFAULT 'gerando' CHECK (status IN ('gerando', 'pronto', 'erro')),
+  conteudo       JSONB,
+  erro           TEXT,
+  atestados      TEXT,          -- retrato dos atestados conferidos (avisa quando mudaram)
+  modelo         TEXT,
+  solicitado_por INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, licitacao_id)
+);

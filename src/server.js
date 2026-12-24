@@ -85,6 +85,7 @@ app.use(require('./routes/planos'));
 app.use(require('./routes/publico'));
 app.use(ajuda.router);
 app.use(assistenteRotas.router);
+app.use(require('./routes/documentos'));
 app.use(require('./routes/sala')); // antes de /time/:codigo
 app.use(require('./routes/time'));
 
@@ -144,6 +145,7 @@ app.use((err, req, res, next) => {
   require('./sondagem').iniciar(); // sondagem leve das fontes a cada 5 min (separada da coleta)
   require('./comunicados').iniciar(); // comunicados oficiais do PNCP e do Portal de Compras
   require('./agente-vinicius').iniciar(); // Time de Licitação: Agente Vinicius (documentos vencendo e faltantes)
+  require('./certidoes').iniciar(); // pede por e-mail a renovação das certidões sem emissão automática
   require('./agente-gerente').iniciar(); // Time de Licitação: Agente Gerente do Bid (resumo diário ao Gestor do Bid)
   require('./agente-alana').iniciar(); // Time de Licitação: Agente Alana analisa os editais filtrados no Perfil
   require('./agente-precificador').iniciarAgenda(); // Time de Licitação: Agente Precificador monta preço e proposta

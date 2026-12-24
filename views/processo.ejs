@@ -71,6 +71,8 @@
   </form>
 </section>
 
+<% if (etapa === 3 && locals.atestados) { %><%- include('partials/atestados-edital', { base, A: atestados, temParecer: !!(parecer && parecer.conteudo), temCnpj: !!L.cnpj_id }) %><% } %>
+
 <% if (etapa >= 1 && etapa <= 3) { %>
 <section class="card" id="checklist">
   <h2>Checklist de atendimento <span class="tag <%= chkResumo.ok === chkResumo.total && chkResumo.total ? 'ok' : 'claro' %>"><%= chkResumo.ok %>/<%= chkResumo.total %> atendidos</span></h2>

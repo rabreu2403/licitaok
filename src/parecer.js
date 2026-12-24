@@ -144,11 +144,12 @@ async function arquivosEmpresa(companyId, licitacaoId) {
 // Contexto da empresa e da licitação
 // ---------------------------------------------------------------------------------------------
 async function contexto(companyId, l) {
-  const [{ rows: [emp] }, { rows: cnpjs }, { rows: notas }, { rows: [fav] }] = await Promise.all([
+  const [{ rows: [emp] }, { rows: cnpjs }, { rows: notas }, { rows: [fav] }, atestados] = await Promise.all([
     db.query('SELECT name, palavras_chave, ufs_interesse FROM companies WHERE id=$1', [companyId]),
     db.query('SELECT id, cnpj, razao_social, uf, municipio, cnaes, palavras_chave FROM empresa_cnpjs WHERE company_id=$1 ORDER BY id', [companyId]),
     db.query('SELECT a.cnpj_id, a.nota, a.motivo FROM aderencias a JOIN empresa_cnpjs e ON e.id = a.cnpj_id WHERE e.company_id=$1 AND a.licitacao_id=$2', [companyId, l.id]),
     db.query('SELECT cnpj_id FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [companyId, l.id]),
+    require('./atestados').listar(companyId),
   ]);
   const participante = fav && fav.cnpj_id;
   const nota = new Map(notas.map((n) => [n.cnpj_id, n]));
@@ -161,6 +162,12 @@ async function contexto(companyId, l) {
     linhas.push(`- ${c.id === participante ? '[CNPJ QUE VAI PARTICIPAR] ' : ''}CNPJ ${c.cnpj} ${c.razao_social || ''} (${[c.municipio, c.uf].filter(Boolean).join('/')})` +
       `${c.palavras_chave && c.palavras_chave.length ? ` · produtos/serviços: ${c.palavras_chave.join(', ')}` : ''}` +
       `${cn ? ` · atividades: ${cn}` : ''}${n ? ` · nota de aderência ${n.nota}/5 (${n.motivo || ''})` : ''}`);
+  }
+  // Atestados cadastrados (menu Documentos): ajudam a dizer se as exigências técnicas parecem atingíveis.
+  const completos = atestados.filter((a) => !a.incompleto && (!participante || a.cnpj_id === participante)).slice(0, 30);
+  if (completos.length) {
+    linhas.push('Atestados de capacidade técnica da empresa:');
+    for (const a of completos) linhas.push(`- CNPJ ${a.cnpj} · cliente ${a.cliente} · emitido em ${a.emitido_em} · objeto: ${a.objeto.slice(0, 400)}`);
   }
   const d = (v) => (v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'não informado');
   const lic = [

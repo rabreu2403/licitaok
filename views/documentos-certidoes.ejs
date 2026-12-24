@@ -1,0 +1,78 @@
+<%- include('partials/header', { titulo: 'Certidões' }) %>
+<%- include('partials/documentos-abas', { aba: 'certidoes' }) %>
+<% const rot = { vencida: ['danger', 'vencida'], renovar: ['warn', 'renovar'], em_dia: ['ok', 'em dia'], sem_validade: ['warn', 'sem vencimento'] };
+   const editaveis = cnpjs.filter((c) => c.pode_editar); const cx = (c) => formatarCnpj(c.cnpj) + (c.razao_social ? ' · ' + c.razao_social : ''); %>
+<% if (!conf.email) { %><div class="flash aviso">Nenhum pedido de renovação está sendo enviado: falta informar quem emite as certidões na empresa<%= admin ? '' : ' (o administrador faz isso)' %>. <% if (admin) { %><a href="#configuracao">Informar agora</a><% } %></div><% } %>
+
+<section class="card">
+  <h2>Certidões (<%= lista.length %>)</h2>
+  <% if (!cnpjs.length) { %><p class="muted">Nenhum CNPJ liberado para você. Os CNPJs são cadastrados no <a href="/empresa/perfil">Perfil</a>.</p>
+  <% } else if (!lista.length) { %><p class="muted">Nenhuma certidão ainda. Cadastre a primeira abaixo.</p><% } else { %>
+  <table class="tabela vin-tabela doc-tabela"><thead><tr><th>Certidão</th><th>CNPJ</th><th>Vencimento</th><th>Emissão automática</th><th></th></tr></thead><tbody>
+  <% for (const d of lista) { %>
+    <tr id="c<%= d.id %>">
+      <td><b><% if (d.tamanho) { %><a href="/time/vinicius/documento/<%= d.id %>" title="Baixar o arquivo"><%= d.nome %></a><% } else { %><%= d.nome %><% } %></b><% if (!d.tamanho) { %> <small class="muted">(sem arquivo)</small><% } %>
+        <% if (d.descricao) { %><br><small class="muted"><%= d.descricao %></small><% } %></td>
+      <td><%= formatarCnpj(d.cnpj) %><% if (d.razao_social) { %><br><small class="muted"><%= d.razao_social %></small><% } %></td>
+      <td><%= dataSimples(d.validade) %> <span class="tag <%= rot[d.situacao][0] %>"><%= rot[d.situacao][1] %></span><br><small class="muted"><%= quando(d.dias) %></small></td>
+      <td><span class="doc-rotulo">Emissão automática: </span><%= d.emissao_automatica ? 'Sim' : 'Não' %><% if (d.renovacao_pedida_para) { %><br><small class="muted">renovação pedida em <%= data(d.renovacao_pedida_em) %> a <%= d.renovacao_pedida_para %></small><% } %></td>
+      <td><% if (d.podeEditar) { %>
+        <details class="doc-acao"><summary><%= d.tamanho ? 'Renovar' : 'Renovar ou anexar arquivo' %></summary>
+          <form method="post" action="/documentos/certidoes/<%= d.id %>/renovar?_csrf=<%= csrf %>" enctype="multipart/form-data" class="form">
+            <label>Novo vencimento <input type="date" name="validade" required></label>
+            <label>Arquivo <input type="file" name="arquivo"></label>
+            <button class="btn pequeno">Salvar versão nova</button>
+          </form></details>
+        <details class="doc-acao"><summary>Editar</summary>
+          <form method="post" action="/documentos/certidoes/<%= d.id %>/editar" class="form">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <label>Nome <input name="nome" maxlength="200" value="<%= d.titulo || '' %>" placeholder="<%= d.nome %>"<%= d.tipo === 'outra_certidao' ? ' required' : '' %>></label>
+            <label>Descrição <textarea name="descricao" rows="2" maxlength="1000"><%= d.descricao || '' %></textarea></label>
+            <label>Vencimento <input type="date" name="validade" value="<%= d.validade || '' %>" required></label>
+            <label>Emissão automática <select name="automatica"><option value="n">Não</option><option value="s"<%= d.emissao_automatica ? ' selected' : '' %>>Sim</option></select></label>
+            <button class="btn pequeno">Salvar</button>
+          </form></details>
+        <% if (conf.email) { %><form method="post" action="/documentos/certidoes/<%= d.id %>/pedir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Pedir renovação agora</button></form><% } %>
+        <form method="post" action="/documentos/certidoes/<%= d.id %>/arquivar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Arquivar</button></form>
+      <% } %></td>
+    </tr>
+  <% } %>
+  </tbody></table>
+  <% } %>
+</section>
+
+<% if (editaveis.length) { %>
+<section class="card" id="nova">
+  <h2>Cadastrar certidão</h2>
+  <form method="post" action="/documentos/certidoes?_csrf=<%= csrf %>" enctype="multipart/form-data" class="form">
+    <div class="grade3">
+      <label>Tipo <select name="tipo" required><option value="">Escolha…</option><% for (const t of TIPOS) { %><option value="<%= t.tipo %>"><%= t.opcional ? 'Outra certidão (informe o nome)' : t.nome %></option><% } %></select></label>
+      <label>Nome <input name="nome" maxlength="200" placeholder="Em branco, usa o nome do tipo"></label>
+      <label>CNPJ <select name="cnpj_id" required><% if (editaveis.length > 1) { %><option value="">Escolha…</option><% } %><% for (const c of editaveis) { %><option value="<%= c.id %>"><%= cx(c) %></option><% } %></select></label>
+      <label>Vencimento <input type="date" name="validade" required></label>
+      <label>Emissão automática <select name="automatica"><option value="n">Não: pedir a renovação ao responsável</option><option value="s">Sim: a empresa já emite sozinha</option></select></label>
+      <label>Arquivo (opcional, até <%= MAX_MB %> MB) <input type="file" name="arquivo"></label>
+    </div>
+    <label>Descrição <textarea name="descricao" rows="2" maxlength="1000" placeholder="Ex.: órgão emissor, site de emissão, observações"></textarea></label>
+    <button class="btn">Cadastrar</button>
+    <p class="muted"><small>Cada CNPJ tem uma certidão ativa de cada tipo: cadastrar outra do mesmo tipo arquiva a anterior. Em "Outra certidão" podem ser várias. Sem o arquivo, a certidão continua aparecendo como "falta" na conferência dos editais.</small></p>
+  </form>
+</section>
+<% } %>
+
+<section class="card" id="configuracao">
+  <h2>Quem emite as certidões</h2>
+  <p class="muted">As certidões sem emissão automática são pedidas por e-mail a esta pessoa antes do vencimento. O pedido se repete a cada <%= REPETIR %> dias até a versão nova ser cadastrada. A pessoa não precisa ter acesso ao LicitaOK.</p>
+  <% if (admin) { %>
+  <form method="post" action="/documentos/certidoes/configuracao" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="grade3">
+      <label>Nome <input name="nome" maxlength="120" value="<%= conf.nome || '' %>"></label>
+      <label>E-mail <input type="email" name="email" maxlength="200" value="<%= conf.email || '' %>"></label>
+      <label>Avisar quantos dias antes <input type="number" name="dias_antes" min="1" max="<%= MAX_DIAS %>" value="<%= conf.dias_antes %>" required></label>
+    </div>
+    <button class="btn">Salvar</button>
+  </form>
+  <% } else { %><p><%= conf.email ? conf.nome + ' (' + conf.email + ')' : 'Ainda não informado' %> · aviso <%= conf.dias_antes %> dias antes. <small class="muted">Quem altera é o administrador.</small></p><% } %>
+</section>
+<%- include('partials/footer') %>
