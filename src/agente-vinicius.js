@@ -141,9 +141,16 @@ async function checklistEdital(companyId, licitacaoId, cofreJa = null) {
       WHERE f.company_id = $1 AND f.licitacao_id = $2`, [companyId, licitacaoId]);
   if (!f) return null;
   const sessao = f.data_abertura || f.data_encerramento;
-  const exigidos = f.conteudo ? tiposExigidos(f.conteudo.exigencias) : [];
-  const { cnpjs } = cofreJa || await cofre(companyId);
-  const cnpj = cnpjs.find((c) => c.id === f.cnpj_id) || null;
+  const cofre0 = cofreJa || await cofre(companyId);
+  const { cnpj, itens } = itensDoChecklist(f, cofre0, sessao);
+  return { licitacao: f, cnpj, itens, semParecer: !f.conteudo, sessao };
+}
+
+// Monta os itens do checklist a partir de dados JÁ carregados (cnpj_id + conteudo do parecer) e do cofre, sem
+// ir ao banco. P6: o painel do Gerente usa isto com os dados da própria consulta, em vez de uma por edital.
+function itensDoChecklist({ cnpj_id, conteudo }, cofre, sessao) {
+  const exigidos = conteudo ? tiposExigidos(conteudo.exigencias) : [];
+  const cnpj = (cofre && cofre.cnpjs || []).find((c) => c.id === cnpj_id) || null;
   const itens = exigidos.map((e) => {
     const t = POR_TIPO.get(e.tipo);
     const docs = cnpj ? cnpj.tipos.find((x) => x.tipo === e.tipo).docs : [];
@@ -154,7 +161,7 @@ async function checklistEdital(companyId, licitacaoId, cofreJa = null) {
     }
     return { ...e, nome: t.nome, docs, situacao: sit };
   });
-  return { licitacao: f, cnpj, itens, semParecer: !f.conteudo, sessao };
+  return { cnpj, itens };
 }
 
 /** Números do card do Vinicius. */
@@ -307,4 +314,4 @@ async function pedidosRecentes(companyId, limite = 30) {
   return rows;
 }
 
-module.exports = { TIPOS, POR_TIPO, MOTIVOS, ehTipo, situacao, tiposExigidos, cofre, guardar, arquivar, conteudo, definirResponsavel, checklistEdital, numeros, editaisAcompanhados, pedir, rotinaEmpresa, rodada, iniciar, pedidosRecentes, dias };
+module.exports = { TIPOS, POR_TIPO, MOTIVOS, ehTipo, situacao, tiposExigidos, cofre, guardar, arquivar, conteudo, definirResponsavel, checklistEdital, itensDoChecklist, numeros, editaisAcompanhados, pedir, rotinaEmpresa, rodada, iniciar, pedidosRecentes, dias };

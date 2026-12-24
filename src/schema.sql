@@ -1329,6 +1329,9 @@ CREATE TABLE IF NOT EXISTS licitacoes_vetor (
   criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS licitacoes_vetor_seq ON licitacoes_vetor (seq);
+-- Hash do texto que gerou o vetor (modelo|dimensão|texto): refaz o vetor só quando o texto muda, não a cada
+-- updated_at. NULL nos vetores antigos (serão refeitos uma vez quando o edital for selecionado de novo).
+ALTER TABLE licitacoes_vetor ADD COLUMN IF NOT EXISTS texto_hash TEXT;
 -- Vetores de textos curtos usados como referência (itens confirmados do catálogo, casos de sucesso, comentários
 -- de "sem relevância"), pela impressão digital do texto.
 CREATE TABLE IF NOT EXISTS textos_vetor (

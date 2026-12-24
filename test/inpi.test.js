@@ -31,8 +31,8 @@ function zip(nome, conteudo) {
   return Buffer.concat([local, n, dados, central, n, fim]);
 }
 
-test('lê o XML de dentro do .zip da RPI e acha os despachos dos processos monitorados', () => {
-  const xml = xmlDoZip(zip('RM2930.xml', XML));
+test('lê o XML de dentro do .zip da RPI e acha os despachos dos processos monitorados', async () => {
+  const xml = await xmlDoZip(zip('RM2930.xml', XML));
   const { data, achados } = procurar(xml, ['946096538', '946096619', '999999999']);
   assert.strictEqual(data, '2027-03-02');
   assert.strictEqual(achados.length, 2);

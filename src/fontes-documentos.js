@@ -84,7 +84,8 @@ function linksDeDocumentos(html, baseUrl) {
     try { url = new URL(decodeEntities(m[1]), baseUrl).toString(); } catch { continue; }
     if (!/^https?:/.test(url)) continue;
     const texto = stripHtml(m[2]).replace(/\s+/g, ' ').trim();
-    const arquivo = decodeURIComponent((new URL(url).pathname.split('/').pop() || '').replace(/\+/g, ' '));
+    const bruto = (new URL(url).pathname.split('/').pop() || '').replace(/\+/g, ' ');
+    let arquivo; try { arquivo = decodeURIComponent(bruto); } catch { arquivo = bruto; } // %-sequência inválida não derruba a leitura
     const ehArquivo = EXT_DOC.test(url);
     if (!ehArquivo && !(TEXTO_DOC.test(texto) && /download|arquivo|anexo|documento|file|getfile|visualizar/i.test(url))) continue;
     if (out.has(url)) continue;
