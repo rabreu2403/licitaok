@@ -5,6 +5,8 @@
 // Cada RPI nova é baixada uma vez, procuramos os processos monitorados e guardamos os despachos.
 // A busca de processos do INPI (pePI) exige login e captcha, por isso não é usada aqui.
 const zlib = require('zlib');
+// P13: inflar o XML (dezenas de MB) de forma assíncrona roda na threadpool do libuv, fora da thread do site.
+const inflateRaw = require('util').promisify(zlib.inflateRaw);
 // db é carregado sob demanda (o módulo também é usado nos testes, sem banco).
 const db = { query: (...a) => require('./db').query(...a) };
 
@@ -38,7 +40,7 @@ async function baixar(url, { tentativas = 3, timeoutMs = 120000, binario = false
 }
 
 // Lê o primeiro arquivo .xml de um .zip (usa o diretório central, que sempre traz os tamanhos).
-function xmlDoZip(zip) {
+async function xmlDoZip(zip) {
   let fim = -1;
   for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65557); i--) {
     if (zip.readUInt32LE(i) === 0x06054b50) { fim = i; break; }
@@ -58,7 +60,7 @@ function xmlDoZip(zip) {
     const ini = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
     const dados = zip.slice(ini, ini + tamComp);
     if (metodo === 0) return dados;
-    if (metodo === 8) return zlib.inflateRawSync(dados);
+    if (metodo === 8) return inflateRaw(dados);
     throw new Error(`compressão ${metodo} não suportada`);
   }
   throw new Error('nenhum XML dentro do .zip');
@@ -141,7 +143,7 @@ async function ultimaPublicada() {
 
 async function lerRpi(numero, numeros) {
   const zip = await baixar(`${BASE}/txt/RM${numero}.zip`, { binario: true });
-  return procurar(xmlDoZip(zip), numeros);
+  return procurar(await xmlDoZip(zip), numeros);
 }
 
 async function verificar({ log = console.log } = {}) {

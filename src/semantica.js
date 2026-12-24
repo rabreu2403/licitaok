@@ -113,9 +113,10 @@ async function vetorizar(textos, { fetch: f = global.fetch, tentativas = 6, espe
 async function vetorizarEditais({ log = () => {}, prazoMs = 4 * 60_000, limite = 20_000, fetch } = {}) {
   const fim = Date.now() + prazoMs;
   let feitos = 0;
+  let refeitos = 0;
   while (feitos < limite && Date.now() < fim) {
     const { rows } = await db.query(
-      `SELECT l.id, l.objeto, l.informacao_complementar FROM licitacoes l
+      `SELECT l.id, l.objeto, l.informacao_complementar, v.texto_hash AS vhash FROM licitacoes l
          LEFT JOIN licitacoes_vetor v ON v.licitacao_id = l.id
         WHERE (v.licitacao_id IS NULL OR (v.modelo <> $2) OR l.updated_at > v.criado_em + interval '1 minute')
           AND coalesce(l.objeto, '') <> '' AND NOT l.oculta
@@ -127,17 +128,29 @@ async function vetorizarEditais({ log = () => {}, prazoMs = 4 * 60_000, limite =
                   OR EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id)) DESC, l.id DESC
         LIMIT $1`, [Math.min(LOTE_API, limite - feitos), MODELO]);
     if (!rows.length) break;
-    const vetores = await require('./componentes').medir('ia', 'vetores', () => vetorizar(rows.map(textoEdital), { fetch }));
-    await db.query(
-      `INSERT INTO licitacoes_vetor (licitacao_id, modelo, vetor)
-       SELECT x.id, $2, decode(x.v, 'base64') FROM jsonb_to_recordset($1::jsonb) AS x(id bigint, v text)
-       ON CONFLICT (licitacao_id) DO UPDATE SET modelo = EXCLUDED.modelo, vetor = EXCLUDED.vetor, criado_em = now(),
-         seq = nextval(pg_get_serial_sequence('licitacoes_vetor', 'seq'))`,
-      [JSON.stringify(rows.map((r, i) => ({ id: String(r.id), v: paraBytes(vetores[i]).toString('base64') }))), MODELO]);
+    // P11: só refaz o vetor quando o TEXTO mudou. impressao() inclui modelo e dimensão, então troca de modelo
+    // também muda o hash. O que foi selecionado só porque updated_at mexeu (texto igual) não vai à Voyage;
+    // apenas toca criado_em para sair da janela. Vetor igual para texto igual é correto por construção.
+    for (const r of rows) r._hash = impressao(textoEdital(r));
+    const refazer = rows.filter((r) => r.vhash !== r._hash);
+    const inalterados = rows.filter((r) => r.vhash === r._hash);
+    if (refazer.length) {
+      const vetores = await require('./componentes').medir('ia', 'vetores', () => vetorizar(refazer.map(textoEdital), { fetch }));
+      await db.query(
+        `INSERT INTO licitacoes_vetor (licitacao_id, modelo, vetor, texto_hash)
+         SELECT x.id, $2, decode(x.v, 'base64'), x.h FROM jsonb_to_recordset($1::jsonb) AS x(id bigint, v text, h text)
+         ON CONFLICT (licitacao_id) DO UPDATE SET modelo = EXCLUDED.modelo, vetor = EXCLUDED.vetor, texto_hash = EXCLUDED.texto_hash, criado_em = now(),
+           seq = nextval(pg_get_serial_sequence('licitacoes_vetor', 'seq'))`,
+        [JSON.stringify(refazer.map((r, i) => ({ id: String(r.id), v: paraBytes(vetores[i]).toString('base64'), h: r._hash }))), MODELO]);
+      refeitos += refazer.length;
+    }
+    if (inalterados.length) {
+      await db.query('UPDATE licitacoes_vetor SET criado_em = now() WHERE licitacao_id = ANY($1::bigint[])', [inalterados.map((r) => Number(r.id))]);
+    }
     feitos += rows.length;
   }
-  if (feitos) log(`[semantica] ${feitos} edital(is) com vetor novo`);
-  return feitos;
+  if (refeitos) log(`[semantica] ${refeitos} edital(is) com vetor novo`);
+  return refeitos;
 }
 
 /** Vetores de textos curtos (âncoras), com cache na tabela textos_vetor. Retorna Map texto -> vetor. */
