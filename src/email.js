@@ -10,6 +10,7 @@
 const db = require('./db');
 
 const configurado = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+const LIMITE_HORA = 60; // máximo de e-mails enviados por hora para o MESMO destinatário (trava loops/abuso)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Layout no visual do app (verde-mata, creme e limão), só com tabelas e estilos inline,
@@ -57,6 +58,17 @@ async function enviar({ para, assunto, html: corpo, texto, tipo = null }) {
     await registrar(para, assunto, tipo, 'nao_configurado');
     return { ok: false, status: 'nao_configurado' };
   }
+  // Limite de taxa por destinatário: trava loops e abuso de envio (spam/phishing pelo domínio do produto).
+  // Conta só os que saíram de fato na última hora.
+  try {
+    const { rows: [lim] } = await db.query(
+      "SELECT count(*)::int AS n FROM emails_enviados WHERE para = $1 AND status = 'enviado' AND criado_em > now() - interval '1 hour'", [para]);
+    if (lim.n >= LIMITE_HORA) {
+      console.warn(`[email] limite de ${LIMITE_HORA}/h para ${para}: ${assunto} (não enviado)`);
+      await registrar(para, assunto, tipo, 'limite');
+      return { ok: false, status: 'limite' };
+    }
+  } catch (e) { console.error('[email] checagem de limite:', e.message); }
   const t0 = performance.now();
   const medida = (erro) => require('./componentes').registrar('email', tipo ? `E-mail: ${tipo.replace(/_/g, ' ')}` : 'E-mail', performance.now() - t0, erro);
   try {

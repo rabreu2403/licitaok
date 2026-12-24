@@ -251,7 +251,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
       ? await Promise.all([statusHistorico.listar(req.user.company_id, id), AL.listar(id, req.user.company_id), AL.situacao(id)]) : [[], [], null];
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
-    res.render('licitacao', { APELIDO_MAX, substituidos, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia, favOculto, somenteLeitura: acessoFav === 'ver' });
+    res.render('licitacao', { APELIDO_MAX, substituidos, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer: favOculto ? null : parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), historicoStatus, arquivos, arqSit, mostrarAderencia, favOculto, somenteLeitura: acessoFav === 'ver' });
   } catch (e) { next(e); }
 });
 
@@ -270,8 +270,12 @@ async function podeEditarAcomp(req, res, id, json = false) {
 // ---------- Arquivos do edital guardados (Edital e Termo de Referência) ----------
 router.get('/licitacoes/:id/arquivos/:aid', requireLogin, async (req, res, next) => {
   try {
-    const a = await require('../arquivos-licitacao').conteudo(Number(req.params.id) || 0, Number(req.params.aid) || 0, req.user.company_id);
-    if (!a) return res.status(404).render('erro', { titulo: 'Arquivo não encontrado', mensagem: 'O arquivo não está guardado. Clique em "Baixar de novo" na licitação.' });
+    const idN = Number(req.params.id) || 0;
+    const naoAchou = () => res.status(404).render('erro', { titulo: 'Arquivo não encontrado', mensagem: 'O arquivo não está guardado. Clique em "Baixar de novo" na licitação.' });
+    // Permissão por CNPJ: não entrega o arquivo de um edital acompanhado por um CNPJ que o usuário não vê.
+    if ((await usuarioCnpjs.editaisOcultos(req.user)).has(idN)) return naoAchou();
+    const a = await require('../arquivos-licitacao').conteudo(idN, Number(req.params.aid) || 0, req.user.company_id);
+    if (!a) return naoAchou();
     const nome = /\.pdf$/i.test(a.titulo) ? a.titulo : `${a.titulo}.pdf`;
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(nome.replace(/[\r\n"]/g, ''))}`);

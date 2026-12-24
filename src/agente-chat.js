@@ -202,9 +202,11 @@ async function conversar(companyId, codigo, user, texto) {
   if (!configurado()) throw Object.assign(new Error('A IA está desligada: falta a chave ANTHROPIC_API_KEY nos Secrets.'), { publico: true });
   const { agente } = await T.obter(companyId, codigo);
   if (!agente) throw Object.assign(new Error('Agente não encontrado.'), { publico: true });
-  const { rows: [uso] } = await db.query(
-    "SELECT count(*)::int AS n FROM agentes_chat WHERE company_id = $1 AND user_id = $2 AND papel = 'pessoa' AND criado_em > now() - interval '1 day'", [companyId, user.id]);
-  if (uso.n >= LIMITE_DIA) throw Object.assign(new Error(`Limite de ${LIMITE_DIA} perguntas por dia aos agentes. Tente amanhã.`), { publico: true });
+  // Contador próprio (src/ia-limite.js) que "Limpar conversa" não zera (antes a contagem era sobre as
+  // mensagens, e limpar punha user_id = NULL, zerando o limite).
+  if ((await require('./ia-limite').registrar(companyId, user.id, 'chat')) > LIMITE_DIA) {
+    throw Object.assign(new Error(`Limite de ${LIMITE_DIA} perguntas por dia aos agentes. Tente amanhã.`), { publico: true });
+  }
 
   const hist = await historico(companyId, codigo, user.id, MANTER);
   const ctx = await retrato(companyId, codigo, user, pergunta);

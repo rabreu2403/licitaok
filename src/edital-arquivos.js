@@ -46,7 +46,7 @@ const ehZip = (buf) => !!buf && buf.length > 4 && buf.readUInt32LE(0) === 0x0403
  * Lê um ZIP (sem ZIP64 nem criptografia) e devolve os arquivos: [{ nome, buf }].
  * Arquivos com erro são pulados. limiteBytes evita "bombas" de compactação.
  */
-function abrirZip(buf, { limiteBytes = 60 * 1024 * 1024 } = {}) {
+function abrirZip(buf, { limiteBytes = 60 * 1024 * 1024, orcamento = null } = {}) {
   const saida = [];
   let fim = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
@@ -68,14 +68,19 @@ function abrirZip(buf, { limiteBytes = 60 * 1024 * 1024 } = {}) {
     const local = buf.readUInt32LE(p + 42);
     const nome = buf.subarray(p + 46, p + 46 + lenNome).toString(flags & 0x800 ? 'utf8' : 'latin1');
     p += 46 + lenNome + lenExtra + lenCom;
-    if (nome.endsWith('/') || flags & 1 || usados + tam > limiteBytes) continue;
+    if (nome.endsWith('/') || flags & 1) continue;
+    if (orcamento && orcamento.arquivos <= 0) break; // teto de nº de arquivos (agregado entre ZIPs aninhados)
+    // Teto de bytes por ZIP e agregado (orçamento compartilhado): evita "bomba" de compactação.
+    const restante = Math.min(limiteBytes - usados, orcamento ? orcamento.bytes : Infinity);
+    if (restante <= 0 || tam > restante) continue;
     try {
       if (buf.readUInt32LE(local) !== 0x04034b50) continue;
       const ini = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
       const dados = buf.subarray(ini, ini + tamComp);
-      const conteudo = metodo === 0 ? Buffer.from(dados) : metodo === 8 ? zlib.inflateRawSync(dados, { maxOutputLength: limiteBytes - usados }) : null;
+      const conteudo = metodo === 0 ? Buffer.from(dados) : metodo === 8 ? zlib.inflateRawSync(dados, { maxOutputLength: restante }) : null;
       if (!conteudo) continue;
       usados += conteudo.length;
+      if (orcamento) { orcamento.bytes -= conteudo.length; orcamento.arquivos -= 1; }
       saida.push({ nome: nome.split('/').pop(), buf: conteudo });
     } catch { /* arquivo corrompido ou grande demais: pula */ }
   }
@@ -89,6 +94,8 @@ function abrirZip(buf, { limiteBytes = 60 * 1024 * 1024 } = {}) {
 function extrairPdfs(arquivos) {
   const pdfs = [];
   const ignorados = [];
+  // Orçamento agregado contra "bomba" de ZIP: soma dos descompactados e nº de arquivos entre todos os ZIPs.
+  const orcamento = { bytes: 150 * 1024 * 1024, arquivos: 500 };
   const visitar = (titulo, tipoInformado, buf, nivel, tipoPai, tipoId) => {
     if (ehPdf(buf)) {
       // Dentro de um ZIP vale o nome do arquivo; fora, o tipo do PNCP e o título.
@@ -96,7 +103,7 @@ function extrairPdfs(arquivos) {
       if (tipo === 'anexo' && tipoPai === 'tr') tipo = 'tr';
       pdfs.push({ titulo, tipo, buf });
     } else if (ehZip(buf) && nivel < 2) {
-      const dentro = abrirZip(buf);
+      const dentro = abrirZip(buf, { orcamento });
       if (!dentro.length) ignorados.push(`${titulo} (ZIP vazio ou protegido)`);
       const pai = classificar(tipoInformado, titulo, tipoId);
       for (const f of dentro) visitar(`${f.nome} (em ${titulo})`, null, f.buf, nivel + 1, pai);

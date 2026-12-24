@@ -824,6 +824,16 @@ CREATE INDEX IF NOT EXISTS avisos_diario_pendentes_idx ON avisos_diario (data_pu
 -- Licitação que veio só de Diário Oficial (gravada antes desta regra): fica fora das listas e alertas.
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS oculta BOOLEAN NOT NULL DEFAULT false;
 
+-- Contador de perguntas de IA por pessoa/tipo/dia (src/ia-limite.js), à prova de "limpar conversa".
+CREATE TABLE IF NOT EXISTS ia_perguntas_dia (
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tipo       TEXT NOT NULL,
+  dia        DATE NOT NULL DEFAULT current_date,
+  n          INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, tipo, dia)
+);
+
 -- Duplicata de diário que não pôde ser removida (a empresa tinha registros nas duas cópias): fica oculta.
 ALTER TABLE avisos_diario ADD COLUMN IF NOT EXISTS duplicata_mantida BOOLEAN NOT NULL DEFAULT false;
 -- Índices por licitação nas tabelas ligadas a ela (remoção de duplicatas e exclusões em cascata rápidas).

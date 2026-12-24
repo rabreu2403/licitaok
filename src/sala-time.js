@@ -452,9 +452,8 @@ async function conversar(companyId, user, texto) {
   if (!configurado()) throw erroPublico('A IA está desligada: falta a chave ANTHROPIC_API_KEY nos Secrets.');
   const chave = `${companyId}:${user.id}`;
   if (emAndamento.has(chave)) throw erroPublico('O time ainda está respondendo a pergunta anterior. Aguarde um instante.');
-  const { rows: [uso] } = await db.query(
-    "SELECT count(*)::int AS n FROM sala_time WHERE company_id = $1 AND user_id = $2 AND papel = 'pessoa' AND criado_em > now() - interval '1 day'", [companyId, user.id]);
-  if (uso.n >= LIMITE_DIA) throw erroPublico(`Limite de ${LIMITE_DIA} perguntas por dia na Sala do Time. Tente amanhã.`);
+  // Contador próprio (src/ia-limite.js) que "Limpar conversa" não zera (o limite por mensagens era burlável).
+  if ((await require('./ia-limite').registrar(companyId, user.id, 'sala')) > LIMITE_DIA) throw erroPublico(`Limite de ${LIMITE_DIA} perguntas por dia na Sala do Time. Tente amanhã.`);
   emAndamento.add(chave);
   try {
     const { agentes } = await T.listar(companyId);

@@ -475,8 +475,8 @@ async function garantirAnalista(c, req, { nome, email }) {
   } else {
     senha = crypto.randomBytes(6).toString('base64url');
     ({ rows: [u] } = await c.query(
-      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password, equipe_analise)
-       VALUES ($1, $2, $3, $4, 'member', true, true) RETURNING id, name, email`,
+      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password, equipe_analise, email_confirmado, senha_temporaria_ate)
+       VALUES ($1, $2, $3, $4, 'member', true, true, false, now() + interval '48 hours') RETURNING id, name, email`,
       [ci, nome, email, await bcrypt.hash(senha, 10)]));
   }
   if (req.lic.cnpj_id) {
@@ -529,7 +529,9 @@ router.post('/processos/:lid/analise', async (req, res, next) => {
     const senhasNaoEnviadas = [];
     for (const u of cadastrados) {
       const env = await N.boasVindas({ nome: u.name, email: u.email, senha: u.senha, empresa: req.user.company_name, por: req.user.name });
-      if (!env.ok) senhasNaoEnviadas.push(`${u.name} (${u.email}): ${u.senha}`);
+      // A senha só foi para o e-mail: quem a recebeu provou que o endereço é seu (igual a /empresa/usuarios).
+      if (env.ok) await db.query('UPDATE users SET email_confirmado = true WHERE id = $1', [u.id]);
+      else senhasNaoEnviadas.push(`${u.name} (${u.email}): ${u.senha}`);
     }
     let enviados = 0;
     for (const u of equipe) {
