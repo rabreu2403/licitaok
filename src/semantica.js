@@ -14,10 +14,12 @@
  * próprias marcações (deixa-um-de-fora: cada acompanhado/sem relevância é testado contra os outros).
  *
  * Regra do Roberto (2026-12-01): sinal à parte. Nunca muda a nota do Perfil; só leva para "A verificar" o edital
- * que o Perfil não achou (nota 1–2), com o motivo "parecido com ...".
+ * que o Perfil não achou (nota 1–2), com o motivo "parecido com ...". O perfil do licitante (classificação, esfera,
+ * administração) também vale aqui: órgão fora dele não é sugerido, por mais parecido que seja o objeto.
  */
 const crypto = require('crypto');
 const db = require('./db');
+const { dentroDoPerfilSql } = require('./licitante');
 
 const MODELO = process.env.VOYAGE_MODELO || 'voyage-4-lite';
 const DIM = 512;
@@ -403,7 +405,7 @@ async function ranquear(companyId, licitacaoIds) {
 async function apontadosAbertos(companyId) {
   const { rows } = await db.query(
     `SELECT DISTINCT s.licitacao_id FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id
-      WHERE s.company_id = $1 AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())`, [companyId]);
+      WHERE s.company_id = $1 AND ${dentroDoPerfilSql('$1')} AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())`, [companyId]);
   return new Set(rows.map((r) => String(r.licitacao_id)));
 }
 
@@ -437,7 +439,7 @@ async function situacao(companyId = null, cnpjIds = null) {
   const { rows: cnpjs } = await db.query(
     `SELECT e.id, e.company_id, coalesce(e.razao_social, e.cnpj) AS nome, e.semantica_calibracao AS calibracao, e.semantica_em,
             (SELECT count(*)::int FROM aderencias_semantica s JOIN licitacoes l ON l.id = s.licitacao_id
-              WHERE s.cnpj_id = e.id AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())) AS apontados_abertos
+              WHERE s.cnpj_id = e.id AND ${dentroDoPerfilSql('e.company_id')} AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())) AS apontados_abertos
        FROM empresa_cnpjs e WHERE ($1::int IS NULL OR e.company_id = $1) AND ($2::int[] IS NULL OR e.id = ANY($2::int[])) ORDER BY e.id`,
     [companyId, cnpjIds]);
   return { configurado: configurado(), modelo: MODELO, dimensoes: DIM, margem: MARGEM, ...t, cnpjs };

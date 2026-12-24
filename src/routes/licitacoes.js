@@ -583,7 +583,9 @@ const NAO_ACOMPANHADO_SQL = 'NOT EXISTS (SELECT 1 FROM favoritos fx WHERE fx.lic
 const SEM_DECISAO_SQL = 'NOT EXISTS (SELECT 1 FROM duvida_decisoes dd WHERE dd.licitacao_id = l.id AND dd.company_id = $1)';
 const DUVIDA_ESPECIAL_SQL = `a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL} AND ${SEM_DECISAO_SQL}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)`;
-const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL} AND ${SEM_DECISAO_SQL}
+// O filtro por significado compara só o texto: o perfil do licitante é aplicado aqui (antes sugeria prefeituras a quem não
+// quer Administração Direta, 24/12/2026). Nos demais, a nota já cuida disso.
+const DUVIDA_SEMANTICA_SQL = `s.company_id = $1 AND NOT l.oculta AND ${require('../licitante').dentroDoPerfilSql('$1')} AND ${modalidadesDoPerfilSql('$1')} AND ${NAO_ACOMPANHADO_SQL} AND ${SEM_DECISAO_SQL}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = s.company_id AND b.nota >= 3)
           AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.licitacao_id = l.id AND i.cnpj_id = s.cnpj_id)`;
 const ABERTA = `(${require('../situacao-edital').abertaSql('l')})`;
@@ -943,4 +945,5 @@ async function contador(req, res, next) {
 module.exports = router;
 module.exports.contador = contador;
 module.exports.whereCompleto = whereCompleto;
+module.exports.contarDuvida = contarDuvida;
 module.exports.novas = novas;
