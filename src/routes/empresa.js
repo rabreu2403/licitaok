@@ -651,9 +651,13 @@ router.post('/empresa/catalogo/:id/incluir', async (req, res, next) => {
 
 // Etapa 2: documentos (PDF enviado ou link) e casos de sucesso.
 const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: catIA.MAX_PDF_MB * 1024 * 1024, files: 1 } });
-router.post('/empresa/catalogo/:id/documentos', (req, res, next) => {
+router.post('/empresa/catalogo/:id/documentos', async (req, res, next) => {
+  // Conferir a permissão por CNPJ ANTES do multer: não processar (em memória) o upload de quem não pode editar.
+  const cnpjId = idNum(req.params.id);
+  const volta = `/empresa/catalogo#cnpj-${cnpjId}`;
+  const nivel = await require('../usuarioCnpjs').acesso(req.user, cnpjId).catch(() => null);
+  if (nivel !== 'editar') { flash(req, 'erro', 'Você não tem permissão para enviar documentos deste CNPJ.'); return res.redirect(volta); }
   uploadDoc.single('arquivo')(req, res, async (err) => {
-    const volta = `/empresa/catalogo#cnpj-${idNum(req.params.id)}`;
     if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${catIA.MAX_PDF_MB} MB.` : `Falha no envio: ${err.message}`); return res.redirect(volta); }
     try {
       // Formulário multipart: o token CSRF vai no endereço (?_csrf=...), conferido pelo middleware.

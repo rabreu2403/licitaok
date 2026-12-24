@@ -401,7 +401,8 @@ router.get('/diag/tabelas', relatorio('tabelas', () => ({
 })));
 
 router.get('/diag/fontes', relatorio('fontes', () => ({
-  fontes: ['SELECT id, slug, nome, tipo, config, ativo, site, created_at FROM fontes ORDER BY id', []],
+  // config pode conter tokens (cabeçalhos de autenticação etc.); remove as chaves sensíveis antes de expor.
+  fontes: ["SELECT id, slug, nome, tipo, (config - ARRAY['cabecalhos','headers','token','senha','password','authorization','auth','cookie']) AS config, ativo, site, created_at FROM fontes ORDER BY id", []],
   coletas: [`
     SELECT fonte, id, started_at, finished_at, status, recebidos, novos, left(mensagem, 600) AS mensagem
       FROM (SELECT s.*, row_number() OVER (PARTITION BY fonte ORDER BY id DESC) AS n FROM sync_runs s) x
