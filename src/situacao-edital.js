@@ -48,32 +48,38 @@ const NUM_RE = "(?:^|\\D)(?!(?:19|20)\\d{2}(?:\\D|$))(\\d+)";
 const NUM = (a) => `CASE WHEN substring(${a}.numero from '${NUM_RE}') !~ '^0*$' AND substring(${a}.numero from '/((19|20)[0-9]{2})') IS NOT NULL
       THEN ltrim(substring(${a}.numero from '${NUM_RE}'), '0') || '/' || substring(${a}.numero from '/((19|20)[0-9]{2})') END`;
 
+// Folga antes da última rodada: updated_at é o início da transação, e um lote da coleta pode confirmar minutos depois.
+const FOLGA_REPUBLICADOS = '1 hour';
+
 /**
- * Marca os editais republicados. Sem `tudo`, só olha os órgãos com edital gravado ou mudado nos últimos 2 dias (a
- * coleta chama a cada rodada); com `tudo`, a base inteira (primeira rodada do processo). Devolve quantos marcou.
+ * Marca os editais republicados. Sem `tudo`, só olha os órgãos com edital gravado ou mudado desde `desde` (a última
+ * rodada; sem ele, os últimos 2 dias); com `tudo`, a base inteira (primeira rodada do processo). Devolve quantos marcou.
+ *
+ * Cada grupo já leva os dados dos seus editais (até 3) e os pares antigo/novo saem de dentro dele, sem JOIN com a
+ * lista de editais: o Postgres estimava 1 par onde há milhares e relia a lista inteira (40 mil+) para cada um, o que
+ * levava 35 s por rodada e 87 s com a base toda.
  */
-async function marcarRepublicados({ tudo = false, log = () => {} } = {}) {
-  const recente = tudo ? '' : `AND l.orgao_cnpj IN (SELECT DISTINCT r.orgao_cnpj FROM licitacoes r WHERE r.updated_at >= now() - interval '2 days')`;
+async function marcarRepublicados({ tudo = false, desde = null, log = () => {} } = {}) {
+  const inicio = desde ? `$1::timestamptz - interval '${FOLGA_REPUBLICADOS}'` : "now() - interval '2 days'";
+  const recente = tudo ? '' : `AND l.orgao_cnpj IN (SELECT DISTINCT r.orgao_cnpj FROM licitacoes r WHERE r.updated_at >= ${inicio})`;
+  const grupos = (chave) => `SELECT array_agg(ROW(id, data_publicacao, fontes, marcavel, vale)) AS itens
+         FROM c WHERE ${chave} IS NOT NULL GROUP BY o, ob, ${chave} HAVING count(*) BETWEEN 2 AND 3`;
+  const itens = (a) => `unnest(g.itens) AS ${a}(id bigint, data timestamptz, fontes text[], marcavel boolean, vale boolean)`;
   const { rowCount } = await db.query(
     `WITH c AS (
        SELECT l.id, l.orgao_cnpj AS o, ${PROC('l')} AS p, ${NUM('l')} AS nb, ${OBJ('l.objeto')} AS ob, l.data_publicacao,
-              l.fontes, l.situacao, l.oculta, l.republicada_por
+              l.fontes, l.republicada_por IS NULL AS marcavel, -- pode ser marcado como antigo
+              NOT l.oculta AND NOT coalesce(l.situacao, '') ~* '${SEM_DISPUTA_SQL_RE}' AS vale -- pode ser o novo
          FROM licitacoes l
         WHERE l.objeto IS NOT NULL AND l.orgao_cnpj IS NOT NULL AND l.data_publicacao IS NOT NULL
           AND coalesce(l.modalidade_id, 0) NOT IN (9, 12) AND length(regexp_replace(l.objeto, '\\s+', ' ', 'g')) >= 40 ${recente}),
-     gp AS (SELECT o, ob, p FROM c WHERE p IS NOT NULL GROUP BY 1, 2, 3 HAVING count(*) BETWEEN 2 AND 3),
-     gn AS (SELECT o, ob, nb FROM c WHERE nb IS NOT NULL GROUP BY 1, 2, 3 HAVING count(*) BETWEEN 2 AND 3),
-     par AS (
-       SELECT v.id AS vid, n.id AS nid FROM gp JOIN c v ON (v.o, v.ob, v.p) = (gp.o, gp.ob, gp.p) JOIN c n ON (n.o, n.ob, n.p) = (gp.o, gp.ob, gp.p)
-       UNION
-       SELECT v.id, n.id FROM gn JOIN c v ON (v.o, v.ob, v.nb) = (gn.o, gn.ob, gn.nb) JOIN c n ON (n.o, n.ob, n.nb) = (gn.o, gn.ob, gn.nb)),
+     g AS (${grupos('p')} UNION ALL ${grupos('nb')}),
      x AS (
        SELECT DISTINCT ON (v.id) v.id, n.id AS novo
-         FROM par JOIN c v ON v.id = par.vid JOIN c n ON n.id = par.nid
-        WHERE n.id <> v.id AND v.data_publicacao < n.data_publicacao AND v.fontes && n.fontes AND NOT n.oculta
-          AND NOT coalesce(n.situacao, '') ~* '${SEM_DISPUTA_SQL_RE}' AND v.republicada_por IS NULL
-        ORDER BY v.id, n.data_publicacao DESC)
-     UPDATE licitacoes l SET republicada_por = x.novo FROM x WHERE l.id = x.id`);
+         FROM g, ${itens('v')}, ${itens('n')}
+        WHERE v.marcavel AND n.vale AND v.data < n.data AND v.fontes && n.fontes
+        ORDER BY v.id, n.data DESC, n.id DESC)
+     UPDATE licitacoes l SET republicada_por = x.novo FROM x WHERE l.id = x.id`, !tudo && desde ? [desde] : []);
   if (rowCount) log(`[situacao] ${rowCount} edital(is) marcado(s) como republicado(s)`);
   return rowCount;
 }
@@ -93,8 +99,8 @@ async function conferirRelevantes({ log = () => {}, getJson = require('./sources
       WHERE 'pncp' = ANY(l.fontes) AND l.link ~ 'pncp\\.gov\\.br/app/editais/[0-9]+/[0-9]+/[0-9]+'
         AND ${abertaSql('l')}
         AND (l.situacao_conferida_em IS NULL OR l.situacao_conferida_em < now() - interval '${CONFERIR_HORAS} hours')
-        AND (EXISTS (SELECT 1 FROM favoritos f WHERE f.licitacao_id = l.id AND f.status <> 'descartada')
-          OR EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.nota >= 3))
+        AND l.id IN (SELECT f.licitacao_id FROM favoritos f WHERE f.status <> 'descartada'
+                     UNION SELECT a.licitacao_id FROM aderencias a WHERE a.nota >= 3) -- pelo id: não lê a tabela inteira
       ORDER BY l.situacao_conferida_em NULLS FIRST, l.id LIMIT ${CONFERIR_MAX}`);
   let mudou = 0;
   for (const [i, l] of rows.entries()) {

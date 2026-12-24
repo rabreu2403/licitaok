@@ -1,5 +1,5 @@
 'use strict';
-process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://x@localhost/x';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://x@localhost/x';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -102,7 +102,7 @@ test('republicados: mesmo órgão, processo (só dígitos) e objeto; o mais novo
   } finally { db.query = original; }
   assert.match(sql, /HAVING count\(\*\) BETWEEN 2 AND 3/, 'grupo de no máximo 3 (credenciamentos soltam dezenas)');
   assert.match(sql, /NOT IN \(9, 12\)/, 'sem inexigibilidade e credenciamento');
-  assert.match(sql, /v\.data_publicacao < n\.data_publicacao AND v\.fontes && n\.fontes/);
+  assert.match(sql, /v\.data < n\.data AND v\.fontes && n\.fontes/);
   assert.match(sql, /r\.updated_at >= now\(\) - interval '2 days'/, 'sem "tudo", só os órgãos com edital recente');
 });
 
@@ -139,4 +139,54 @@ test('conferência dos acompanhados e nota 3+: lê o edital no PNCP, corrige a s
   assert.equal(urls.length, 2, 'parou no 429');
   assert.equal(updates.length, 1);
   assert.deepEqual(updates[0].slice(0, 2), [1, 'Revogada']);
+});
+
+test('republicados: depois da primeira rodada só olha o que mudou desde a anterior', async () => {
+  const db = require('../src/db');
+  const original = db.query;
+  const chamadas = [];
+  db.query = async (s, v) => { chamadas.push([s, v]); return { rowCount: 0, rows: [] }; };
+  const desde = new Date();
+  try {
+    await SE.marcarRepublicados({ desde });
+    await SE.marcarRepublicados({ tudo: true, desde: null });
+  } finally { db.query = original; }
+  assert.match(chamadas[0][0], /r\.updated_at >= \$1::timestamptz - interval '1 hour'/);
+  assert.deepEqual(chamadas[0][1], [desde]);
+  assert.doesNotMatch(chamadas[1][0], /updated_at >=/);
+  assert.deepEqual(chamadas[1][1], []);
+});
+
+// Só com TEST_DATABASE_URL (PostgreSQL vazio).
+const BANCO = process.env.TEST_DATABASE_URL;
+test('banco: marca o par certo de republicados', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const objeto = 'Contratação de empresa para manutenção predial preventiva e corretiva';
+  const orgao = '99887766000155';
+  const add = async (chave, o) => (await db.query(
+    `INSERT INTO licitacoes (chave, fontes, orgao_cnpj, objeto, numero, processo, data_publicacao, situacao, modalidade_id, oculta)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [`rep-${chave}`, o.fontes || ['pncp'], orgao, o.objeto || objeto, o.numero || null, o.processo || null, o.data, o.situacao || null, o.mod || 6, !!o.oculta])).rows[0].id;
+  try {
+    // Três no mesmo processo (só os dígitos): os dois antigos apontam para o mais novo.
+    const a1 = await add('a1', { processo: '1075874-8', data: '2026-01-01' });
+    const a2 = await add('a2', { processo: '1075874.8', data: '2026-01-05' });
+    const a3 = await add('a3', { processo: '10758748', data: '2026-01-09' });
+    // Mesmo número com sufixo; o mais novo revogado não substitui.
+    const b1 = await add('b1', { numero: '79/2026', data: '2026-01-01' });
+    const b2 = await add('b2', { numero: '79R/2026', data: '2026-01-05' });
+    await add('b3', { numero: '79-2/2026', data: '2026-01-09', situacao: 'Revogada' });
+    // Fontes diferentes, grupo com mais de 3 e credenciamento: não marca.
+    await add('c1', { processo: '555501', data: '2026-01-01' });
+    await add('c2', { processo: '555501', data: '2026-01-05', fontes: ['bbmnet'] });
+    for (let i = 1; i <= 4; i++) await add(`d${i}`, { processo: '666601', data: `2026-01-0${i}` });
+    for (let i = 1; i <= 2; i++) await add(`e${i}`, { processo: '777701', data: `2026-01-0${i}`, mod: 12 });
+    await SE.marcarRepublicados({ desde: new Date() });
+    const { rows } = await db.query('SELECT id, republicada_por AS por FROM licitacoes WHERE orgao_cnpj = $1 AND republicada_por IS NOT NULL ORDER BY id', [orgao]);
+    assert.deepEqual(rows.map((r) => [r.id, r.por]), [[a1, a3], [a2, a3], [b1, b2]]);
+  } finally {
+    await db.query('DELETE FROM licitacoes WHERE orgao_cnpj = $1', [orgao]);
+    await db.pool.end();
+  }
 });

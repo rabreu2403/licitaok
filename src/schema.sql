@@ -1494,3 +1494,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_segredo TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_desde TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_ultimo BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_reserva_hash TEXT[] NOT NULL DEFAULT '{}';
+
+-- A pós-coleta pergunta a toda hora "o que mudou desde a última rodada?" (republicados, notas). Sem este índice cada
+-- pergunta lia a tabela licitacoes inteira (270 MB) e tirava do cache o que as telas usam (24/12/2026).
+CREATE INDEX IF NOT EXISTS licitacoes_updated_idx ON licitacoes (updated_at);
