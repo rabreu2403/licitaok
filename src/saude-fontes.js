@@ -10,6 +10,7 @@
 //  - a coleta está parada (nenhuma tentativa há muito tempo) ou travada em andamento.
 // Fontes do tipo 'plataforma' não coletam sozinhas e ficam de fora.
 const config = require('./config');
+const { horasDeEspera, falhasSeguidas } = require('./espera-falhas');
 // db é carregado sob demanda (o módulo também é usado nos testes, sem banco).
 const db = { query: (...a) => require('./db').query(...a) };
 
@@ -64,7 +65,8 @@ function avaliar(fonte, runs, { agora = Date.now(), intervaloMin = config.sync.i
 
   // Parada: nenhuma tentativa de coleta há muito tempo (só se a sincronização automática estiver ligada).
   if (intervaloMin > 0) {
-    const limiteParada = Math.max(3 * intervaloMin * 60000, 3 * HORA);
+    // Diário que falha sempre é tentado menos vezes (src/espera-falhas.js): a espera não conta como coleta parada.
+    const limiteParada = Math.max(3 * intervaloMin * 60000, 3 * HORA) + horasDeEspera(fonte, falhasSeguidas(runs)) * HORA;
     const ultTentativa = ultima ? ts(ultima.started_at) : null;
     if (ultTentativa ? agora - ultTentativa > limiteParada : agora - criada > limiteParada) {
       return {
@@ -79,12 +81,12 @@ function avaliar(fonte, runs, { agora = Date.now(), intervaloMin = config.sync.i
   const concluidas = runs.filter((r) => r.status === 'ok' || r.status === 'erro');
   const fim = concluidas[0];
   if (fim && fim.status === 'erro') {
-    let n = 0;
-    while (n < concluidas.length && concluidas[n].status === 'erro') n++;
+    const n = falhasSeguidas(runs);
+    const espera = horasDeEspera(fonte, n);
     const primeira = concluidas[n - 1];
     return {
       nivel: 'erro', titulo: n > 1 ? `Falhou nas últimas ${n} coletas` : 'A última coleta falhou',
-      detalhe: String(fim.mensagem || 'erro sem mensagem'), dica: dica(fim.mensagem, fonte), desde: primeira.started_at, falhas: n,
+      detalhe: `${String(fim.mensagem || 'erro sem mensagem')}${espera ? ` · Como falha sempre, agora é tentada a cada ${espera} horas.` : ''}`, dica: dica(fim.mensagem, fonte), desde: primeira.started_at, falhas: n,
     };
   }
   if (fim && fim.status === 'ok' && !Number(fim.recebidos) && fim.mensagem) {

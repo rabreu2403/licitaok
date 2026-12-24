@@ -115,9 +115,11 @@ async function baixarSimples(url, { timeoutMs = 15000, maxBytes = 1024 * 1024, s
 }
 
 /** Certificado que o servidor apresenta (sem validar: só para ler o AIA). */
-function certificadoDoSite(host, porta, { legado = false, timeoutMs = 15000 } = {}) {
+async function certificadoDoSite(host, porta, { legado = false, proxy = false, timeoutMs = 15000 } = {}) {
+  // proxy: o site só aceita conexão do Brasil, então o certificado também é lido pelo túnel.
+  const socket = proxy ? await require('./proxy-br').conectar(host, porta) : null;
   return new Promise((resolve, reject) => {
-    const s = tls.connect({ host, port: porta, servername: host, rejectUnauthorized: false, ...(legado ? opcoesLegado() : {}) }, () => {
+    const s = tls.connect({ ...(socket ? { socket } : { host, port: porta }), servername: host, rejectUnauthorized: false, ...(legado ? opcoesLegado() : {}) }, () => {
       const cert = s.getPeerCertificate(true);
       s.end();
       resolve(cert);
@@ -144,8 +146,8 @@ function fechaNumaRaiz(x509) {
 }
 
 /** Busca os intermediários pelo AIA, subindo até 4 níveis ou até achar uma raiz conhecida. */
-async function completarCadeia(host, porta, { legado = false } = {}) {
-  const cert = await certificadoDoSite(host, porta, { legado });
+async function completarCadeia(host, porta, { legado = false, proxy = false } = {}) {
+  const cert = await certificadoDoSite(host, porta, { legado, proxy });
   const pems = [];
   let aia = urlsAia(cert && cert.infoAccess);
   for (let nivel = 0; nivel < 4 && aia.length; nivel++) {
@@ -282,7 +284,11 @@ async function buscar(url0, opts = {}) {
   } catch (e) {
     if (!podeRepetir(opts) || !br.vale(u.hostname, { erro: e })) throw e;
     let r2;
-    try { r2 = await pelaSaidaBr(url, opts, u); } catch { throw e; }
+    try { r2 = await pelaSaidaBr(url, opts, u); } catch (e2) {
+      // Mostra os dois motivos: sem o segundo, um defeito só da saída no Brasil ficava escondido (Teresina, dez/2026).
+      if (e2 && e2.name !== 'AbortError' && e.message) e.message += `; pela saída no Brasil também falhou: ${e2.message}`;
+      throw e;
+    }
     if (!bloqueado(r2.status)) br.aprender(u.hostname, e.code || e.message);
     return r2;
   }
@@ -311,14 +317,34 @@ function podeRepetir(opts) {
 
 async function pelaSaidaBr(url, opts, u) {
   const o = opts.body instanceof URLSearchParams ? { ...opts, body: opts.body.toString() } : opts;
-  try {
-    return await requisitarNode(url, o, { ...(ajustes.get(u.host) || {}), proxy: true });
-  } catch (e) {
-    if (e && e.name === 'AbortError') throw e;
-    const err = explicarNode(e, u.hostname);
-    if (err && err.message && !/Brasil/.test(err.message)) err.message += ' (pela saída no Brasil)';
-    throw err;
+  let ajuste = ajustes.get(u.host) || {};
+  for (;;) {
+    try {
+      const r = await requisitarNode(url, o, { ...ajuste, proxy: true });
+      if (ajuste.ca || ajuste.legado) ajustes.set(u.host, ajuste);
+      return r;
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      // As mesmas correções de TLS do acesso direto (cadeia incompleta, TLS antigo), uma vez cada.
+      const novo = u.protocol === 'https:' && podeRepetir(opts) ? await corrigirTlsBr(e, u, ajuste) : null;
+      if (novo) { ajuste = novo; continue; }
+      const err = explicarNode(e, u.hostname);
+      if (err && err.message && !/Brasil/.test(err.message)) err.message += ' (pela saída no Brasil)';
+      throw err;
+    }
   }
+}
+
+/** Ajuste de TLS que falta para o site abrir pela saída no Brasil; null se o erro for outro ou já tiver sido corrigido. */
+async function corrigirTlsBr(e, u, ajuste) {
+  const cod = String((e && e.code) || '');
+  if (ehErroCadeia(cod) && !ajuste.ca) {
+    try {
+      return { ...ajuste, ca: await completarCadeia(u.hostname, Number(u.port) || 443, { legado: ajuste.legado, proxy: true }) };
+    } catch { return null; }
+  }
+  if (!ajuste.legado && ehTlsAntigo(cod, e && e.message)) return { ...ajuste, legado: true };
+  return null;
 }
 
 async function buscarDireto(url, opts, u) {
