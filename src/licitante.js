@@ -112,6 +112,29 @@ function dentroDoPerfil(o, pref) {
   return ok(pref.classificacoes, o.classificacao) && ok(pref.esferas, o.esfera) && ok(pref.administracoes, o.administracao);
 }
 
+// Edital de fonte que não informa o CNPJ do órgão (Portal de Compras Públicas, ComprasBR...): sem linha em orgaos, a
+// classificação ficava desconhecida e prefeituras passavam por quem não quer Administração Direta (24/12/2026). Aqui vale
+// o começo do nome, só nos casos sem dúvida ("Companhia de Águas do Município de X" não é Direta).
+const RE_ORGAO_DIRETO = "'^\\s*(prefeitura|munic[iíIÍ]pio d|c[aâAÂ]mara (municipal|de vereadores)|secretaria |defensoria p)'";
+const RE_FUNDO = "'^\\s*fundo (municipal|estadual|nacional) '";
+// Classificação e administração do órgão em SQL; `l` = licitacoes, `o` = orgaos (LEFT JOIN pelo CNPJ).
+const classificacaoSql = (l = 'l', o = 'o') => `(CASE WHEN ${o}.cnpj IS NOT NULL THEN ${o}.classificacao
+  WHEN ${l}.orgao_nome ~* ${RE_ORGAO_DIRETO} THEN 'Órgão Público' WHEN ${l}.orgao_nome ~* ${RE_FUNDO} THEN 'Fundo Público' END)`;
+const administracaoSql = (l = 'l', o = 'o') => `(CASE WHEN ${o}.cnpj IS NOT NULL THEN ${o}.administracao
+  WHEN ${l}.orgao_nome ~* ${RE_ORGAO_DIRETO} OR ${l}.orgao_nome ~* ${RE_FUNDO} THEN '${DIRETA}' END)`;
+
+/**
+ * dentroDoPerfil em SQL, para listas que não passam pela nota (filtro por significado). Lê o perfil na hora: mudou o
+ * perfil, a lista muda junto. `companyParam` é o placeholder (ou a coluna) do id da empresa.
+ */
+function dentroDoPerfilSql(companyParam, l = 'l') {
+  const fora = (lista, v) => `(coalesce(cardinality(cp.${lista}), 0) > 0 AND coalesce(${v}, '') <> ''
+      AND lower(${v}) NOT IN (SELECT lower(x) FROM unnest(cp.${lista}) x))`;
+  return `NOT EXISTS (SELECT 1 FROM companies cp LEFT JOIN orgaos og ON og.cnpj = ${l}.orgao_cnpj WHERE cp.id = ${companyParam}
+    AND (${fora('licitante_classificacoes', classificacaoSql(l, 'og'))} OR ${fora('licitante_esferas', `coalesce(og.esfera, ${l}.esfera)`)}
+      OR ${fora('licitante_administracoes', administracaoSql(l, 'og'))}))`;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Banco: tabela orgaos (um registro por CNPJ de órgão licitante)
 // ---------------------------------------------------------------------------------------------
@@ -177,7 +200,7 @@ async function enriquecer({ limite = 40, log = () => {} } = {}) {
 }
 
 module.exports = {
-  CLASSIFICACOES, ESFERAS, ADMINISTRACOES, classificar, porNatureza, porNome, dentroDoPerfil, rotulo, salvar, enriquecer,
+  CLASSIFICACOES, ESFERAS, ADMINISTRACOES, classificar, porNatureza, porNome, dentroDoPerfil, dentroDoPerfilSql, classificacaoSql, administracaoSql, rotulo, salvar, enriquecer,
 };
 
 // Lê as preferências do formulário (campos lic_classificacao, lic_esfera, lic_administracao, lic_modalidade).

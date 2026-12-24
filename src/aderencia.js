@@ -787,7 +787,7 @@ async function marcarGenericas(perfis) {
 marcarGenericas.esquecer = () => { totalBase = null; proporcoes.clear(); };
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
-const VERSAO_REGRA = 8; // 7: expressões e combinações só valem com as palavras perto; 8: acompanhados parecidos ensinam e "TI" = tecnologia da informação
+const VERSAO_REGRA = 9; // 9: órgão sem CNPJ na fonte é classificado pelo nome (prefeitura = Direta); 7: expressões e combinações só valem com as palavras perto; 8: acompanhados parecidos ensinam e "TI" = tecnologia da informação
 
 // Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
 // Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos
@@ -866,7 +866,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
       }
       const { rows } = await db.query(
         `SELECT l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, l.updated_at, l.updated_at::text AS cursor_ua,
-                o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
+                ${licitante.classificacaoSql()} AS classificacao, coalesce(o.esfera, l.esfera) AS esfera, ${licitante.administracaoSql()} AS administracao
            FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
           WHERE (l.updated_at, l.id) > ($1::timestamptz, $3::bigint) AND NOT l.oculta AND l.busca_simples @@ to_tsquery('simple', $2)
           ORDER BY l.updated_at, l.id LIMIT 1000`,
@@ -913,7 +913,7 @@ async function reaplicar(companyId) {
   const porCnpj = new Map(perfis.map((p) => [p.cnpjId, p]));
   const { rows } = await db.query(
     `SELECT a.cnpj_id, a.nota, a.motivo, a.verificar, l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf,
-            o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
+            ${licitante.classificacaoSql()} AS classificacao, coalesce(o.esfera, l.esfera) AS esfera, ${licitante.administracaoSql()} AS administracao
        FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
       WHERE a.company_id = $1`, [companyId]);
   const mudancas = new Map(); // cnpjId -> [{ id, nota }]
@@ -958,7 +958,7 @@ async function aoIniciar({ log = console.log } = {}) {
  */
 async function explicar(companyId, licitacaoId) {
   const { rows: [l] } = await db.query(
-    `SELECT l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
+    `SELECT l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, ${licitante.classificacaoSql()} AS classificacao, coalesce(o.esfera, l.esfera) AS esfera, ${licitante.administracaoSql()} AS administracao
        FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj WHERE l.id = $1`, [licitacaoId]);
   const out = new Map();
   if (!l) return out;
