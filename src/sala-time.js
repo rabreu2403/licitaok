@@ -116,9 +116,20 @@ async function buscarEditais(companyId, user, inp) {
   if (Number(inp.prazo_ate_dias) > 0) w.push(`l.data_encerramento BETWEEN now() AND now() + ${add(Math.min(365, Number(inp.prazo_ate_dias)))} * interval '1 day'`);
   const texto = String(inp.texto || '').trim().slice(0, 200);
   if (texto) {
-    const a = add(texto); const like = add(`%${texto.replace(/[%_\\]/g, '')}%`);
-    const num = /^\d+$/.test(texto) ? ` OR l.id = ${add(Number(texto))}` : '';
-    w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR f.apelido ILIKE ${like} OR o.sigla ILIKE ${add(texto.replace(/[%_\\]/g, ''))} OR l.numero ILIKE ${like} OR l.numero_controle_pncp = ${a}${num})`);
+    const semCuringa = texto.replace(/[%_\\]/g, '');
+    const a = add(texto); const like = add(`%${semCuringa}%`); const sigla = add(semCuringa);
+    const idNum = /^\d+$/.test(texto) ? add(Number(texto)) : null;
+    // P4: UNION de condições indexáveis em vez de um OR entre colunas de tabelas diferentes, que impedia o
+    // índice de l.busca e varria a tabela inteira. O conjunto de editais encontrados é exatamente o mesmo.
+    const ramos = [
+      `SELECT id FROM licitacoes WHERE busca @@ websearch_to_tsquery('portuguese', ${a})`,
+      `SELECT licitacao_id AS id FROM favoritos WHERE company_id = $1 AND apelido ILIKE ${like}`,
+      `SELECT id FROM licitacoes WHERE numero ILIKE ${like}`,
+      `SELECT id FROM licitacoes WHERE numero_controle_pncp = ${a}`,
+      `SELECT l2.id FROM licitacoes l2 JOIN orgaos o2 ON o2.cnpj = l2.orgao_cnpj WHERE o2.sigla ILIKE ${sigla}`,
+    ];
+    if (idNum) ramos.push(`SELECT ${idNum}::bigint AS id`);
+    w.push(`l.id IN (${ramos.join(' UNION ')})`);
   }
   const { rows } = await db.query(
     `SELECT l.id, l.objeto, l.orgao_nome, l.uf, l.modalidade, l.valor_estimado, l.data_abertura, l.data_encerramento, f.status AS situacao, f.apelido, o.sigla,

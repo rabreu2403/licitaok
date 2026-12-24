@@ -903,6 +903,27 @@ const novas = {
   },
 };
 
+// P8/P9: "Acompanhamento" no menu também fica em cache curto, antes era um count(*) em toda página. A permissão
+// por CNPJ muda por usuário, então a chave é empresa+usuário; limpa junto com `novas` a cada alteração.
+const acomp = {
+  VALIDADE: 2 * 60 * 1000,
+  cache: new Map(), // `${company}:${user}` -> { em, n }
+  limpar(companyId) {
+    if (companyId === undefined) return this.cache.clear();
+    for (const k of this.cache.keys()) if (k.startsWith(`${companyId}:`)) this.cache.delete(k);
+  },
+  async contar(user) {
+    const chave = `${user.company_id}:${user.id}`;
+    const c = this.cache.get(chave);
+    if (c && Date.now() - c.em < this.VALIDADE) return c.n;
+    const { rows: [r] } = await db.query(
+      `SELECT count(*)::int AS n FROM favoritos f WHERE company_id = $1 AND status <> 'descartada' ${usuarioCnpjs.filtroSql(user, 'f', 2)}`,
+      [user.company_id, user.id]);
+    this.cache.set(chave, { em: Date.now(), n: r.n });
+    return r.n;
+  },
+};
+
 // Quantos editais a empresa está acompanhando (número ao lado de "Acompanhamento" no menu). Descartados não contam.
 // Também calcula as licitações novas (número ao lado de "Licitações", ver `novas` acima).
 async function contador(req, res, next) {
@@ -910,11 +931,10 @@ async function contador(req, res, next) {
   res.locals.licitacoesNovas = 0;
   if (!req.user) return next();
   // Qualquer alteração feita pela empresa (acompanhar, descartar, mudar o perfil...) pode mudar a contagem.
-  if (req.method !== 'GET') { novas.limpar(req.user.company_id); return next(); }
+  if (req.method !== 'GET') { novas.limpar(req.user.company_id); acomp.limpar(req.user.company_id); return next(); }
   if (!ehPagina(req)) return next();
   try {
-    const { rows: [r] } = await db.query(`SELECT count(*)::int AS n FROM favoritos f WHERE company_id = $1 AND status <> 'descartada' ${usuarioCnpjs.filtroSql(req.user, 'f', 2)}`, [req.user.company_id, req.user.id]);
-    res.locals.emAcompanhamento = r.n;
+    res.locals.emAcompanhamento = await acomp.contar(req.user);
     try { res.locals.licitacoesNovas = await novas.contar(req.user.company_id); } catch (e) { console.error('[menu] licitações novas:', e.message); }
     next();
   } catch (e) { next(e); }

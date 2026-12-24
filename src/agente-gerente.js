@@ -60,9 +60,9 @@ async function painel(companyId, { gerenteId = null, licitacaoId = null, agora =
   if (gerenteId) valores.push(gerenteId);
   if (licitacaoId) valores.push(licitacaoId); // um edital só (Sala do Time), em qualquer situação
   const { rows } = await db.query(
-    `SELECT f.licitacao_id, f.status, f.apelido, f.gerente_id, g.name AS gerente, g.email AS gerente_email,
-            l.objeto, l.orgao_nome, l.uf, l.data_encerramento, l.valor_estimado,
-            p.status AS parecer_status, p.conteudo->>'veredito' AS parecer_veredito,
+    `SELECT f.licitacao_id, f.status, f.apelido, f.gerente_id, f.cnpj_id, g.name AS gerente, g.email AS gerente_email,
+            l.objeto, l.orgao_nome, l.uf, l.data_abertura, l.data_encerramento, l.valor_estimado,
+            p.status AS parecer_status, p.conteudo->>'veredito' AS parecer_veredito, p.conteudo AS parecer_conteudo,
             r.status AS mac_status, r.revisao AS mac_revisao, r.conteudo->>'risco_geral' AS mac_risco,
             pr.status AS pre_status, pr.revisao AS pre_revisao, pr.aplicado_em IS NOT NULL AS pre_aplicado,
             (SELECT count(*) FROM minutas_juridico m WHERE m.company_id = f.company_id AND m.licitacao_id = f.licitacao_id)::int AS n_minutas,
@@ -82,7 +82,10 @@ async function painel(companyId, { gerenteId = null, licitacaoId = null, agora =
   const { agente: mac } = await T.obter(companyId, 'machado');
   const cofre = await Vin.cofre(companyId);
   for (const r of rows) {
-    const ck = r.parecer_status === 'pronto' ? await Vin.checklistEdital(companyId, r.licitacao_id, cofre) : null;
+    // P6: usa os dados já trazidos na consulta acima (cnpj_id, parecer_conteudo) + o cofre, sem uma consulta por edital.
+    const ck = r.parecer_status === 'pronto'
+      ? Vin.itensDoChecklist({ cnpj_id: r.cnpj_id, conteudo: r.parecer_conteudo }, cofre, r.data_abertura || r.data_encerramento)
+      : null;
     r.docs_faltando = ck ? ck.itens.filter((i) => i.situacao !== 'ok').length : 0;
     r.parceiro_machado = mac && mac.parceiro ? mac.parceiro.name : null;
     r.etapa = etapaAtual(r);
