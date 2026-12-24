@@ -196,9 +196,17 @@ router.get('/empresa/perfil', async (req, res, next) => {
       ...(empresa.palavras_excluir || []).map((palavra) => ({ palavra })),
       ...cnpjs.flatMap((c) => (c.palavras_excluir || []).map((palavra) => ({ palavra, cnpjId: c.id, cnpj: c.razao_social || perfil.formatarCnpj(c.cnpj) }))),
     ];
-    for (const x of excluidas.slice(0, 100)) {
-      const q = prefixQuery(tokens(x.palavra), '&');
-      x.qtd = q ? (await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [q])).rows[0].n : null;
+    // P1: contar quantas licitações contêm cada palavra excluída numa única consulta, não ~100 seguidas.
+    const primeiras = excluidas.slice(0, 100);
+    const consultas = primeiras.map((x) => prefixQuery(tokens(x.palavra), '&'));
+    const comQ = consultas.map((q, i) => ({ q, i })).filter((e) => e.q);
+    primeiras.forEach((x, i) => { if (!consultas[i]) x.qtd = null; });
+    if (comQ.length) {
+      const { rows: contagens } = await db.query(
+        `SELECT ord, (SELECT count(*)::int FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', q.tq)) AS n
+           FROM unnest($1::text[]) WITH ORDINALITY AS q(tq, ord)`, [comQ.map((e) => e.q)]);
+      const porOrd = new Map(contagens.map((r) => [Number(r.ord), r.n])); // ord (bigint) volta como texto; 1-based
+      comQ.forEach((e, k) => { primeiras[e.i].qtd = porOrd.get(k + 1) ?? null; });
     }
     // Editais marcados como "sem relevância" (um por edital), para desfazer daqui.
     const { rows: marc } = await db.query(
