@@ -1,0 +1,32 @@
+<%# Etapa Habilitação técnica: atestados do CNPJ x exigências do edital. Espera: A (atestados.paraEdital), base, temParecer, temCnpj, csrf. %>
+<% const v = A.verificacao; const c = v && v.conteudo; const nomeAt = (id) => ((c.citados || []).find((x) => x.id === id) || {}).nome; %>
+<section class="card" id="atestados">
+  <div class="linha">
+    <h2>Atestados da empresa <% if (c && v.status === 'pronto') { %><span class="tag <%= A.CONCLUSOES[c.conclusao][0] %>"><%= A.CONCLUSOES[c.conclusao][1] %></span><% } %></h2>
+    <% if (A.ia && A.lista.length && temParecer && !(v && v.status === 'gerando') && !locals.somenteLeitura) { %>
+    <form method="post" action="<%= base %>/atestados"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn <%= c ? 'sec pequeno' : '' %>"><%= v ? 'Conferir de novo' : 'Conferir com o edital' %></button></form>
+    <% } %>
+  </div>
+  <% if (!temCnpj) { %><p class="muted">Vincule um CNPJ ao acompanhamento para ver os atestados dele.</p>
+  <% } else if (!A.lista.length) { %><p class="muted">Este CNPJ ainda não tem atestados. <a href="/documentos/atestados">Cadastrar atestado</a></p>
+  <% } else { %>
+    <% if (!temParecer) { %><p class="muted">Gere o parecer de IA do edital para conferir os atestados: é dele que saem as exigências técnicas.</p>
+    <% } else if (!A.ia) { %><p class="muted">A conferência por IA está desligada (falta a chave ANTHROPIC_API_KEY nos Secrets do Replit).</p><% } %>
+    <% if (v && v.status === 'gerando') { %><p><span class="tag warn">Conferindo…</span> Fica pronto em cerca de 1 minuto. <a href="<%= base %>?etapa=3#atestados">Atualizar</a></p>
+    <% } else if (v && v.status === 'erro') { %><p><span class="tag danger">Não foi possível conferir</span> <%= v.erro %></p>
+    <% } else if (c) { %>
+      <% if (A.mudou) { %><p><span class="tag warn">Os atestados mudaram</span> depois desta conferência. Clique em "Conferir de novo".</p><% } %>
+      <p><%= c.resumo %></p>
+      <% if (c.exigencias.length) { %>
+      <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>O edital exige</th><th>Situação</th><th>Atestado</th><th>Por quê</th></tr></thead><tbody>
+        <% for (const e of c.exigencias) { %><tr><td><%= e.exigencia %><% if (e.onde) { %><br><small class="muted"><%= e.onde %></small><% } %></td><td><span class="tag <%= A.SITUACOES[e.situacao][0] %>"><%= A.SITUACOES[e.situacao][1] %></span></td><td><%= e.atestados.map(nomeAt).filter(Boolean).join('; ') || '—' %></td><td><%= e.justificativa %></td></tr><% } %>
+      </tbody></table></div>
+      <% } %>
+      <% if (c.providencias.length) { %><h3>O que fazer</h3><ul><% for (const p of c.providencias) { %><li><%= p %></li><% } %></ul><% } %>
+      <p class="muted"><small>Conferência feita pela IA em <%= dataHora(v.atualizado_em) %>. Confirme no edital antes de decidir.</small></p>
+    <% } %>
+    <h3>Atestados deste CNPJ (<%= A.lista.length %>)</h3>
+    <ul><% for (const d of A.lista) { const nome = d.cliente || d.titulo || d.nome_arquivo; %><li><% if (d.tamanho) { %><a href="/time/vinicius/documento/<%= d.id %>"><%= nome %></a><% } else { %><%= nome %><% } %><%= d.emitido_em ? ' (' + dataSimples(d.emitido_em) + ')' : '' %><% if (d.parecido) { %> <span class="tag ok">objeto parecido</span><% } %><% if (d.objeto) { %><br><small class="muted"><%= resumo(d.objeto, 180) %></small><% } %></li><% } %></ul>
+    <p><small><a href="/documentos/atestados">Gerenciar atestados</a></small></p>
+  <% } %>
+</section>

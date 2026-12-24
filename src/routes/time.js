@@ -215,6 +215,7 @@ router.post('/time/vinicius/documentos', (req, res, next) => {
     if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${MAX_DOC_MB} MB.` : `Falha no envio: ${err.message}`); return res.redirect(volta); }
     try {
       if (!req.file) { flash(req, 'erro', 'Selecione o arquivo do documento.'); return res.redirect(volta); }
+      if ((await UC.acesso(req.user, Number(req.body.cnpj_id) || -1)) !== 'editar') { flash(req, 'erro', 'Você não tem permissão para enviar documentos deste CNPJ.'); return res.redirect(volta); }
       await Vin.guardar(req.user.company_id, {
         cnpjId: req.body.cnpj_id, tipo: req.body.tipo, titulo: req.body.titulo, validade: req.body.validade,
         arquivo: { nome: Buffer.from(req.file.originalname, 'latin1').toString('utf8'), mime: req.file.mimetype, buffer: req.file.buffer },
@@ -247,7 +248,9 @@ router.get('/time/vinicius/documento/:id', async (req, res, next) => {
 
 router.post('/time/vinicius/documento/:id/arquivar', async (req, res, next) => {
   try {
-    if (await Vin.arquivar(req.user.company_id, Number(req.params.id) || 0)) flash(req, 'ok', 'Documento arquivado (continua guardado, só sai da lista).');
+    const { rows: [dc] } = await db.query('SELECT cnpj_id FROM documentos_empresa WHERE id = $1 AND company_id = $2', [Number(req.params.id) || 0, req.user.company_id]);
+    if (dc && (await UC.acesso(req.user, dc.cnpj_id)) !== 'editar') { flash(req, 'erro', 'Você não tem permissão para arquivar documentos deste CNPJ.'); return res.redirect('/time/vinicius/documentos'); }
+    if (dc && await Vin.arquivar(req.user.company_id, Number(req.params.id) || 0)) flash(req, 'ok', 'Documento arquivado (continua guardado, só sai da lista).');
     res.redirect('/time/vinicius/documentos');
   } catch (e) { next(e); }
 });
