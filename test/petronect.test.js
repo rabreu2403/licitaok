@@ -99,3 +99,33 @@ test('Conector Petronect: lê o feed e busca só os cabeçalhos que faltam', asy
     delete require.cache[require.resolve('../src/sources/petronect')];
   }
 });
+
+test('Conector Petronect: não pede application/json (o portal responde 406) e explica a página de erro', async () => {
+  const urlSegura = require('../src/sources/url-segura');
+  const original = urlSegura.requisitar;
+  const feitos = [];
+  // Como o portal faz desde 04/12/2026: o feed é text/plain; quem só aceita JSON cai na página de erro, com status 200.
+  urlSegura.requisitar = async (url, o) => {
+    feitos.push(o);
+    if (url !== PN.FEED) return { status: 200, url, texto: JSON.stringify({ d: { Data: JSON.stringify({ TAB: {} }) } }) };
+    if (o.accept === 'application/json' || (o.cabecalhos || {}).Accept === 'application/json') {
+      return { status: 200, url: 'https://www.petronect.com.br/irj/erros/petronect/erro_406.html', texto: '<!DOCTYPE html>' };
+    }
+    return { status: 200, url, texto: JSON.stringify({ TAB: [RAW] }) };
+  };
+  delete require.cache[require.resolve('../src/sources/petronect')];
+  try {
+    const P = require('../src/sources/petronect');
+    const coletar = async (config) => {
+      const itens = [];
+      for await (const l of P.fetchAll({ fonte: { slug: 'ia-petronect', config }, db: { query: async () => ({ rows: [] }) }, log: () => {} })) itens.push(...l);
+      return itens;
+    };
+    assert.strictEqual((await coletar({ cabecalhos: { 'User-Agent': 'X' } })).length, 1);
+    assert.ok(feitos.every((o) => o.cabecalhos['User-Agent'] === 'X')); // cabeçalhos da fonte valem
+    await assert.rejects(coletar({ cabecalhos: { Accept: 'application/json' } }), /HTTP 406 .*página de erro/);
+  } finally {
+    urlSegura.requisitar = original;
+    delete require.cache[require.resolve('../src/sources/petronect')];
+  }
+});
