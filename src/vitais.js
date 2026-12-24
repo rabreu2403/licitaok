@@ -21,7 +21,7 @@ const DIAS_GUARDADOS = 35;
 const NORMAIS_PARA_FECHAR = 5;
 const HORAS_EXCECAO = 6; // o aviso de exceção não tratada fica visível por este tempo
 const LIMITES = {
-  latencia_ms: [1500, 4000], // 95% das respostas dos últimos 10 min (mínimo de 10 respostas)
+  latencia_ms: [1500, 4000], // 95% das respostas dos últimos 10 min (mínimo de 10 respostas), sem as conversas com os agentes
   atraso_ms: [200, 1000], // p99 do event loop
   cpu_pct: 80, thread_pct: 80, minutos_cpu: 5, // picos prolongados
   heap_pct: 85, // do limite do V8: perto disso o processo cai por falta de memória
