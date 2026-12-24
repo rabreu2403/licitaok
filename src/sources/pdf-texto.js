@@ -12,6 +12,8 @@
  */
 const path = require('path');
 const { Worker } = require('worker_threads');
+// S9: falha rápido num PDF gigante (pathológico), para não ocupar a fila única (um PDF por vez) por minutos à toa.
+const MAX_PDF_BYTES = Number(process.env.PDF_MAX_MB || 150) * 1048576;
 
 let pdfjs = null;
 async function carregar() {
@@ -59,6 +61,7 @@ async function textoDoPdfAqui(buf, { maxPaginas = 1500, prazoMs = 10 * 60 * 1000
 let fila = Promise.resolve();
 
 function lerNaThread(buf, opcoes, separar = null) {
+  if (buf.byteLength > MAX_PDF_BYTES) return Promise.reject(new Error(`PDF acima de ${Math.round(MAX_PDF_BYTES / 1048576)} MB; não será lido`));
   const item = buf.byteLength > 20 * 1048576 ? 'PDF acima de 20 MB' : buf.byteLength > 5 * 1048576 ? 'PDF de 5 a 20 MB' : 'PDF até 5 MB';
   return require('../componentes').medir('pdf', item, () => new Promise((resolve, reject) => {
     // Cópia própria do conteúdo, transferida (sem nova cópia) para a thread.
