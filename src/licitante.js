@@ -143,10 +143,15 @@ async function salvar(cnpj, nome, c, extra = {}) {
 async function enriquecer({ limite = 40, log = () => {} } = {}) {
   // 1) Órgãos novos: classificação provisória pelo nome.
   const { rows: novos } = await db.query(
-    `SELECT DISTINCT ON (l.orgao_cnpj) l.orgao_cnpj AS cnpj, l.orgao_nome AS nome, l.esfera
-       FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
-      WHERE l.orgao_cnpj ~ '^[0-9]{14}$' AND o.cnpj IS NULL
-      ORDER BY l.orgao_cnpj, l.updated_at DESC LIMIT 5000`);
+    // Primeiro só os CNPJs que faltam, pelo índice licitacoes_orgao_cnpj; o nome sai do edital mais recente de cada um.
+    // Antes lia a tabela licitacoes inteira a cada coleta para, quase sempre, não achar nenhum.
+    `WITH faltam AS MATERIALIZED (
+       SELECT DISTINCT l.orgao_cnpj AS cnpj FROM licitacoes l
+        WHERE l.orgao_cnpj ~ '^[0-9]{14}$' AND NOT EXISTS (SELECT 1 FROM orgaos o WHERE o.cnpj = l.orgao_cnpj)
+        ORDER BY 1 LIMIT 5000)
+     SELECT f.cnpj, u.nome, u.esfera FROM faltam f, LATERAL (
+       SELECT l.orgao_nome AS nome, l.esfera FROM licitacoes l WHERE l.orgao_cnpj = f.cnpj ORDER BY l.updated_at DESC LIMIT 1) u
+      ORDER BY f.cnpj`);
   for (const r of novos) await salvar(r.cnpj, r.nome, classificar({ nome: r.nome, esferaPncp: r.esfera }));
 
   // 2) Consulta à Receita para os que ainda não têm natureza jurídica (nem correção manual).

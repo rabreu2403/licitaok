@@ -179,7 +179,7 @@ async function coletar(fonte, { tag, log }) {
 // Depois da coleta: liga os avisos dos diários, calcula a aderência dos editais novos e envia os alertas.
 // Uma por vez; se pedirem de novo enquanto roda, roda mais uma vez no fim.
 let posRodando = null;
-let republicadosBaseToda = false;
+let republicadosAte = null; // início da última marcação de republicados que deu certo (nulo = ainda não olhou a base inteira)
 let posDeNovo = false;
 async function posProcessar(log) {
   if (posRodando) { posDeNovo = true; return posRodando; }
@@ -192,9 +192,10 @@ async function posProcessar(log) {
       posDeNovo = false;
       await etapa('Classificar dispensas eletrônicas', () => require('./dispensa-eletronica').preencher({ log })).catch((e) => log(`[dispensas] ${e.message}`));
       resumo.diarios = await etapa('Ligar avisos dos diários aos editais', () => diarios.casarPendentes({ log })).catch((e) => { log(`[diarios] ${e.message}`); return null; });
-      // Edital republicado (mesmo órgão, processo e objeto): a base inteira na primeira rodada do processo, depois só os recentes.
-      resumo.republicados = await etapa('Marcar editais republicados', () => require('./situacao-edital').marcarRepublicados({ tudo: !republicadosBaseToda, log }))
-        .then((n) => { republicadosBaseToda = true; return n; }).catch((e) => { log(`[situacao] ${e.message}`); return null; });
+      // Edital republicado (mesmo órgão, processo e objeto): a base inteira na primeira rodada do processo, depois só o que mudou.
+      const inicioRepublicados = new Date();
+      resumo.republicados = await etapa('Marcar editais republicados', () => require('./situacao-edital').marcarRepublicados({ tudo: !republicadosAte, desde: republicadosAte, log }))
+        .then((n) => { republicadosAte = inicioRepublicados; return n; }).catch((e) => { log(`[situacao] ${e.message}`); return null; });
       try {
         resumo.licitantes = await etapa('Classificar órgãos', () => require('./licitante').enriquecer({ log })).catch((e) => { log(`[licitante] ${e.message}`); return null; });
         // Sigla de órgãos novos ou ainda sem sigla, pela IA (até 200 por coleta; sem a chave da IA não faz nada).
