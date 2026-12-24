@@ -17,7 +17,9 @@
  * A chave é a mesma da antiga fonte 'ia-petronect' (tipo api, mapeada pela IA): `${slug}:${hash(número)}`, então
  * os editais já coletados são atualizados, sem duplicar.
  *
- * config: { "max_cabecalhos": 60 }   (quantos cabeçalhos novos buscar por coleta; os já buscados ficam no raw)
+ * config: { "max_cabecalhos": 60, "cabecalhos": { "User-Agent": "..." } }
+ *   max_cabecalhos: quantos cabeçalhos novos buscar por coleta (os já buscados ficam no raw)
+ *   cabecalhos: cabeçalhos HTTP dos pedidos (opcional; a revisão pela IA, src/revisao-acesso-ia.js, pode ajustar)
  */
 const { requisitar } = require('./url-segura');
 const { hash, detectarModalidade } = require('./text');
@@ -99,15 +101,22 @@ function normalizar(it, fonte) {
   };
 }
 
-async function json(url) {
-  const r = await requisitar(url, { accept: 'application/json', timeoutMs: 60_000, maxBytes: 60 * 1024 * 1024 });
+/**
+ * Pede um endereço do portal e lê o JSON.
+ * O feed é text/plain: desde 04/12/2026 o portal responde 406 a quem pede "Accept: application/json" e redireciona
+ * para uma página de erro com status 200 (.../erros/petronect/erro_406.html). Por isso pedimos qualquer tipo.
+ */
+async function json(url, cabecalhos) {
+  const r = await requisitar(url, { accept: '*/*', cabecalhos, timeoutMs: 60_000, maxBytes: 60 * 1024 * 1024 });
+  const erroPortal = /\/erro_(\d{3})\.html/.exec(r.url || '');
+  if (erroPortal) throw new Error(`HTTP ${erroPortal[1]} em ${url} (o portal mandou para a página de erro dele)`);
   if (r.status >= 400) throw new Error(`HTTP ${r.status} em ${url}`);
   try { return JSON.parse(r.texto); } catch { throw new Error(`a resposta de ${url} não é JSON`); }
 }
 
 /** Cabeçalho da oportunidade (modalidade etc.). Falha não derruba a coleta. */
-async function cabecalho(numero) {
-  const d = await json(HEADER(numero));
+async function cabecalho(numero, cabecalhos) {
+  const d = await json(HEADER(numero), cabecalhos);
   const t = JSON.parse(d.d.Data).TAB || {};
   return { YPCON_MODALITY: t.YPCON_MODALITY, YPCON_MODALITY_NAME: t.YPCON_MODALITY_NAME, CURRENCY: t.CURRENCY,
     CREATED_AT_DATE: t.CREATED_AT_DATE, MEPP: t.MEPP };
@@ -115,7 +124,7 @@ async function cabecalho(numero) {
 
 async function* fetchAll({ fonte, testar = false, log = console.log, db = require('../db') }) {
   const cfg = (fonte && fonte.config) || {};
-  const dados = await json(FEED);
+  const dados = await json(FEED, cfg.cabecalhos);
   const lista = Array.isArray(dados.TAB) ? dados.TAB : [];
   if (!lista.length) throw new Error('o feed da Petronect veio sem oportunidades');
 
@@ -132,7 +141,7 @@ async function* fetchAll({ fonte, testar = false, log = console.log, db = requir
   let falhas = 0;
   for (let i = 0; i < faltam.length; i += 4) {
     await Promise.all(faltam.slice(i, i + 4).map(async (x) => {
-      try { conhecidos.set(String(x.OPPORT_NUM), await cabecalho(x.OPPORT_NUM)); } catch { falhas++; }
+      try { conhecidos.set(String(x.OPPORT_NUM), await cabecalho(x.OPPORT_NUM, cfg.cabecalhos)); } catch { falhas++; }
     }));
   }
   if (falhas) log(`  [${fonte.slug}] cabeçalho de ${falhas} oportunidade(s) falhou; tenta de novo na próxima coleta`);

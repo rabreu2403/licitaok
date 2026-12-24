@@ -67,9 +67,31 @@ test('rede.buscar completa a cadeia pelo AIA e o fetch puro continua recusando',
     assert.strictEqual((await r2.json()).metodo, 'GET');
     assert.strictEqual(aiaChamadas, 1);
 
+    // pela saída no Brasil a correção é a mesma, e o certificado é lido pelo túnel (Teresina, 24/12/2026)
+    const br = require('../src/sources/proxy-br');
+    const tuneis = [];
+    const px = http.createServer();
+    px.on('connect', (req, sock) => {
+      tuneis.push(req.url);
+      const alvo = require('net').connect(porta, '127.0.0.1', () => { sock.write('HTTP/1.1 200 OK\r\n\r\n'); alvo.pipe(sock); sock.pipe(alvo); });
+      alvo.on('error', () => sock.destroy()); sock.on('error', () => alvo.destroy());
+    });
+    const pp = await ouvir(px);
+    rede._ajustes.clear();
+    br._definir({ tipo: 'http', host: '127.0.0.1', porta: pp, usuario: '', senha: '' });
+    try {
+      const r3 = await br.comFonte({ config: { proxy_br: true } }, () => rede.buscar(url));
+      assert.strictEqual((await r3.json()).metodo, 'GET');
+      assert.strictEqual(tuneis.length, 3, 'pedido recusado, leitura do certificado e pedido certo, tudo pelo túnel');
+      rede._ajustes.clear();
+      rede._setRaizesExtras([]);
+      await assert.rejects(br.comFonte({ config: { proxy_br: true } }, () => rede.buscar(url)), /pela saída no Brasil/);
+    } finally { br._definir(null); px.close(); px.closeAllConnections(); }
+
     // sem a raiz conhecida, continua recusando (a verificação não foi desligada)
     rede._ajustes.clear();
     rede._setRaizesExtras([]);
+    aiaChamadas = 0;
     await assert.rejects(rede.buscar(url), /falha de conexão com localhost/);
 
     // nem quando o próprio AIA traz a raiz junto: raiz vinda do site não é aceita

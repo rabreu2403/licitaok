@@ -99,6 +99,29 @@ test('Manaus e João Pessoa: acham os PDFs do dia nas páginas de edições', ()
   assert.deepStrictEqual(jp, [{ url: 'https://www.joaopessoa.pb.gov.br/wp-content/uploads/2026/12/2026_Diario_1147_01-12.pdf', data: '2026-12-01', rotulo: 'Edição 1147/2026' }]);
 });
 
+test('João Pessoa: usa a API do site e só vai à página se a API falhar', async (t) => {
+  const http = require('../src/sources/http');
+  const pdf = 'https://www.joaopessoa.pb.gov.br/wp-content/uploads/2026/12/2026_Diario_1161_23-12.pdf';
+  const pedidos = [];
+  let api = true;
+  t.mock.method(http, 'getJson', async (url) => {
+    pedidos.push(url);
+    if (!api) throw new Error('HTTP 403');
+    if (url.includes('/doe-jp?')) return url.includes('2026-12-23') ? [{ id: 7, title: { rendered: 'Edi&ccedil;&atilde;o 1161/2026' } }] : [];
+    return [{ id: 8, post: 7, mime_type: 'application/pdf', source_url: pdf }, { id: 9, post: 7, mime_type: 'image/jpeg', source_url: 'https://x/capa.jpg' }];
+  });
+  t.mock.method(http, 'getText', async () => { throw new Error('redirecionamentos demais'); });
+  const baixados = [];
+  t.mock.method(http, 'getBuffer', async (url) => { baixados.push(url); return { buf: require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'diario.pdf')) }; });
+  const coletar = async () => { const l = []; for await (const x of doe.ESTADOS['PB-JOAO-PESSOA'].publicacoes({ de: new Date(2026, 11, 22), ate: new Date(2026, 11, 23), log: () => {} })) l.push(...x); return l; };
+  const itens = await coletar();
+  assert.ok(itens.length && itens.every((i) => i.link === pdf));
+  assert.deepStrictEqual(baixados, [pdf]);
+  assert.ok(pedidos.some((u) => u.startsWith('https://www.joaopessoa.pb.gov.br/wp-json/wp/v2/media?parent=7&')));
+  api = false;
+  await assert.rejects(coletar(), /HTTP 403/);
+});
+
 test('Fortaleza: lê as edições da busca', () => {
   const r = { list: { entries: [{ entry: { id: 'a4e9', name: '30112026 - 18447.pdf', isFile: true, nrDiarioOficial: '18447', dataPublicacao: '2026-11-30T00:00:00' } }] } };
   assert.deepStrictEqual(doe.ESTADOS['CE-FORTALEZA'].edicoesDaBusca(r), [{ id: 'a4e9', nome: '30112026 - 18447.pdf', numero: '18447', data: '2026-11-30' }]);

@@ -258,7 +258,11 @@ function coletarNoColetor(fonte, { log }) {
 /** Fecha o processo da coleta (testes; o próprio processo também fecha quando o site para). */
 function fecharColetor() { if (coletor) { coletor.disconnect(); coletor = null; } }
 
-async function runSync({ sources, log = console.log } = {}) {
+const INICIO = new Date(); // quando este processo subiu
+
+// agendada: rodada automática (de hora em hora). Só ela pula os diários que vêm falhando sempre (src/espera-falhas.js);
+// o botão "Sincronizar", "Testar" e a revisão da IA tentam na hora.
+async function runSync({ sources, agendada = false, log = console.log } = {}) {
   // Fila pela fonte que está há mais tempo sem coletar (nunca coletada primeiro). Antes era pela ordem de cadastro:
   // as fontes do fim (Cemig, Caixa, Licitar Digital) só rodavam ~50 min depois do início, e a cada reinício do app
   // (deploy) a fila recomeçava e elas ficavam horas sem coletar (04/12/2026).
@@ -268,7 +272,12 @@ async function runSync({ sources, log = console.log } = {}) {
       ORDER BY u.ult NULLS FIRST, f.id`);
   const tag = plataformaTagger(todas);
   const filtro = sources && sources.length ? sources : config.sync.sources;
-  const alvo = todas.filter((f) => f.ativo && CONECTORES[f.tipo] && (!filtro.length || filtro.includes(f.slug) || filtro.includes('todas')));
+  let alvo = todas.filter((f) => f.ativo && CONECTORES[f.tipo] && (!filtro.length || filtro.includes(f.slug) || filtro.includes('todas')));
+  if (agendada) {
+    const pausadas = await require('./espera-falhas').emEspera(alvo, { desde: INICIO }).catch((e) => { log(`[sync] espera das fontes com falha: ${e.message}`); return new Map(); });
+    for (const f of alvo) if (pausadas.has(f.slug)) log(`[sync] ${f.nome}: falhou nas últimas coletas; próxima tentativa depois de ${pausadas.get(f.slug).toISOString()}`);
+    alvo = alvo.filter((f) => !pausadas.has(f.slug));
+  }
 
   const resumo = {};
   const fila = [...alvo];
@@ -309,7 +318,7 @@ function startScheduler() {
   setTimeout(() => require('./dispensa-eletronica').preencher().catch((e) => console.error('[dispensas]', e.message)), 60_000);
   const min = config.sync.intervalMinutes;
   if (!min || min <= 0) return;
-  const tick = () => runSync().catch((e) => console.error('[sync] falha:', e));
+  const tick = () => runSync({ agendada: true }).catch((e) => console.error('[sync] falha:', e));
   setTimeout(tick, 15_000); // primeira execução logo após subir
   setInterval(tick, min * 60_000);
   console.log(`[sync] sincronização automática a cada ${min} min`);

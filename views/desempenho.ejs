@@ -73,7 +73,7 @@
     </tbody></table></details><% } %>
   <details><summary>Quando um alerta abre</summary>
     <ul>
-      <li>Respostas lentas: 95% das respostas de 10 minutos acima de <%= tempo(LIM.latencia_ms[0]) %> (crítico acima de <%= tempo(LIM.latencia_ms[1]) %>).</li>
+      <li>Respostas lentas: 95% das respostas de 10 minutos acima de <%= tempo(LIM.latencia_ms[0]) %> (crítico acima de <%= tempo(LIM.latencia_ms[1]) %>), com pelo menos <%= LIM.lentas_min %> respostas acima do limite. As conversas com os agentes não contam, porque esperam a IA responder.</li>
       <li>Event loop: atraso acima de <%= LIM.atraso_ms[0] %> ms em 3 dos últimos 5 minutos.</li>
       <li>Memória: heap acima de <%= LIM.heap_pct %>% do limite, ou mínimo de memória subindo por <%= LIM.vazamento_horas %> horas seguidas (possível vazamento).</li>
       <li>CPU: processo ou thread principal acima de <%= LIM.cpu_pct %>% por <%= LIM.minutos_cpu %> minutos seguidos.</li>

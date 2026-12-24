@@ -21,7 +21,8 @@ const DIAS_GUARDADOS = 35;
 const NORMAIS_PARA_FECHAR = 5;
 const HORAS_EXCECAO = 6; // o aviso de exceção não tratada fica visível por este tempo
 const LIMITES = {
-  latencia_ms: [1500, 4000], // 95% das respostas dos últimos 10 min (mínimo de 10 respostas)
+  latencia_ms: [1500, 4000], // 95% das respostas dos últimos 10 min (mínimo de 10 respostas), sem as conversas com os agentes
+  lentas_min: 3, // com pouco uso, os 95% são a resposta mais lenta: uma página só não abre o alerta
   atraso_ms: [200, 1000], // p99 do event loop
   cpu_pct: 80, thread_pct: 80, minutos_cpu: 5, // picos prolongados
   heap_pct: 85, // do limite do V8: perto disso o processo cai por falta de memória
@@ -66,8 +67,11 @@ function avaliar(janela, horas = [], limiteHeap = heapLimiteMb()) {
   const dez = ult(10);
   const duracoes = dez.flatMap((a) => a.duracoes || []);
   const lat = duracoes.length >= 10 ? p95(duracoes) : null;
-  if (lat > LIMITES.latencia_ms[0]) {
-    out.push({ tipo: 'latencia', nivel: lat > LIMITES.latencia_ms[1] ? 'critico' : 'atencao', detalhe: `95% das respostas dos últimos 10 minutos levaram até ${(lat / 1000).toFixed(1).replace('.', ',')} s.` });
+  const acima = (limite) => duracoes.filter((d) => d > limite).length;
+  const passou = (limite) => lat > limite && acima(limite) >= LIMITES.lentas_min;
+  const [atencao, critico] = LIMITES.latencia_ms;
+  if (passou(atencao)) {
+    out.push({ tipo: 'latencia', nivel: passou(critico) ? 'critico' : 'atencao', detalhe: `95% das respostas dos últimos 10 minutos levaram até ${(lat / 1000).toFixed(1).replace('.', ',')} s (${acima(atencao)} de ${duracoes.length} respostas lentas).` });
   }
   const cinco = ult(5);
   const atrasados = cinco.filter((a) => a.atraso_p99 >= LIMITES.atraso_ms[0]);
