@@ -190,7 +190,12 @@ router.get('/time/vinicius/documentos', async (req, res, next) => {
     const ci = req.user.company_id;
     const [cof, { agente, usuarios }, todosPedidos, ocultos] = await Promise.all([Vin.cofre(ci), T.obter(ci, 'vinicius'), Vin.pedidosRecentes(ci), UC.editaisOcultos(req.user)]);
     const pedidos = UC.semOcultos(todosPedidos, ocultos);
-    const { cnpjs } = cof;
+    // Permissão por CNPJ: o não-administrador só vê o cofre dos CNPJs em que está habilitado.
+    let { cnpjs } = cof;
+    if (!ehAdmin(req)) {
+      const hab = new Set((await UC.habilitados(ci, req.user.id)).map((c) => Number(c.id)));
+      cnpjs = cnpjs.filter((c) => hab.has(Number(c.id)));
+    }
     const editais = [];
     for (const l of UC.semOcultos(await Vin.editaisAcompanhados(ci), ocultos)) {
       const ch = await Vin.checklistEdital(ci, l.licitacao_id, cof);
@@ -221,7 +226,13 @@ router.post('/time/vinicius/documentos', (req, res, next) => {
 
 router.get('/time/vinicius/documento/:id', async (req, res, next) => {
   try {
-    const d = await Vin.conteudo(req.user.company_id, Number(req.params.id) || 0);
+    const docId = Number(req.params.id) || 0;
+    // Permissão por CNPJ: não entrega documento de um CNPJ em que o usuário não está habilitado.
+    if (!ehAdmin(req)) {
+      const { rows: [dc] } = await db.query('SELECT cnpj_id FROM documentos_empresa WHERE id = $1 AND company_id = $2', [docId, req.user.company_id]);
+      if (!dc || (dc.cnpj_id && (await UC.acesso(req.user, dc.cnpj_id)) === null)) return res.status(404).render('erro', { titulo: 'Documento não encontrado', mensagem: 'O documento não existe.' });
+    }
+    const d = await Vin.conteudo(req.user.company_id, docId);
     if (!d) return res.status(404).render('erro', { titulo: 'Documento não encontrado', mensagem: 'O documento não existe.' });
     res.setHeader('Content-Type', d.mime || 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(d.nome_arquivo)}`);

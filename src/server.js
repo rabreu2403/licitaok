@@ -37,7 +37,12 @@ app.use((req, res, next) => {
 const diag = require('./diag');
 app.get('/saude', (req, res) => res.json({ ok: true })); // antes da sessão: não consulta o banco
 app.use(diag.router);
-app.use(express.urlencoded({ extended: true, limit: '200kb' }));
+// P2: a tabela de preços pode ter ~2.000 itens (importados do PNCP), 8 campos cada. O padrão do Express
+// (parameterLimit 1000) recusa o POST acima de ~125 itens. Só essa rota recebe o limite ampliado; o restante
+// segue modesto, para não aumentar a superfície de abuso.
+const corpoPadrao = express.urlencoded({ extended: true, limit: '200kb' });
+const corpoPrecos = express.urlencoded({ extended: true, parameterLimit: 50000, limit: '8mb' });
+app.use((req, res, next) => (req.path.endsWith('/itens/salvar') ? corpoPrecos : corpoPadrao)(req, res, next));
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'favicon.ico'), { maxAge: '7d' }));
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'apple-touch-icon.png'), { maxAge: '7d' }));
 // Versão dos arquivos estáticos (muda a cada atualização): evita o navegador usar o CSS antigo do cache.

@@ -41,6 +41,10 @@ function montarMensagem(o) {
 }
 
 async function enviarAlertas({ log = console.log } = {}) {
+  // B1: sem WhatsApp conectado o canal é só "log" (escreve no console, não envia). Não iterar nem marcar nada:
+  // senão cada alerta é gravado como 'enviado' e, por causa do NOT EXISTS, nunca mais é tentado quando o
+  // WhatsApp voltar. Melhor não enviar nesta rodada e deixar a próxima (já conectado) cuidar.
+  if (whatsapp.provedor() === 'log') { log('[alertas] WhatsApp não conectado; nenhum alerta enviado nesta rodada'); return 0; }
   let { rows: usuarios } = await db.query(
     `SELECT u.id, u.company_id, u.whatsapp, u.alerta_nota_minima, u.whatsapp_desde, c.plano FROM users u
        JOIN companies c ON c.id = u.company_id

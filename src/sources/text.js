@@ -21,9 +21,31 @@ function decodeEntities(s) {
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
     .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n] ?? ENTITIES[n.toLowerCase()] ?? m);
 }
+// Remove blocos inteiros (conteúdo + marcação) de forma LINEAR. O /<tag>[\s\S]*?<\/tag>/ antigo tinha
+// retrocesso quadrático (ReDoS): numa página com a tag aberta e não fechada, cada ocorrência varria até o
+// fim, travando a thread (medido: 400 KB ~ 17 s). Aqui a varredura avança sempre, por indexOf.
+function removerBlocos(s, tags) {
+  s = String(s || '');
+  const lower = s.toLowerCase();
+  const re = new RegExp(`<(${tags.join('|')})(?=[\\s/>])`, 'g');
+  const semFim = new Set(); // tag sem </tag> daqui para frente: não procura de novo (senão vira O(n²))
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = re.exec(lower))) {
+    const tag = m[1];
+    if (semFim.has(tag)) continue;
+    const fim = lower.indexOf(`</${tag}>`, re.lastIndex);
+    if (fim === -1) { semFim.add(tag); continue; } // como o regex antigo, que também não casava sem fechamento
+    out += s.slice(last, m.index) + ' ';
+    last = fim + tag.length + 3; // '</' + tag + '>'
+    re.lastIndex = last;
+  }
+  return out + s.slice(last);
+}
 function stripHtml(s) {
-  return decodeEntities(String(s || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+  return decodeEntities(removerBlocos(String(s || ''), ['script', 'style']).replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ').trim();
 }
 
 // Identifica a modalidade pelo texto (ex.: "AVISO DE LICITAÇÃO - PREGÃO ELETRÔNICO Nº 90012/2026").
@@ -61,4 +83,4 @@ function detectarUf(texto) {
 
 const hash = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 16);
 
-module.exports = { sem, stripHtml, decodeEntities, detectarModalidade, detectarValor, detectarUf, dataBr, hash };
+module.exports = { sem, stripHtml, removerBlocos, decodeEntities, detectarModalidade, detectarValor, detectarUf, dataBr, hash };
