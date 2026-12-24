@@ -65,6 +65,10 @@ router.param('lid', async (req, res, next, lid) => {
 const base = (req) => `/processos/${req.lic.licitacao_id}`;
 const voltar = (req, res, etapa, ancora = '') => res.redirect(`${base(req)}?etapa=${etapa}${ancora}`);
 const K = (req) => [req.user.company_id, req.lic.licitacao_id];
+// P3: monta "($1,$2,...),($9,...)" para INSERT em lote. `linhas` = array de arrays com `cols` valores cada.
+const valoresEmLote = (linhas, cols) =>
+  linhas.map((_, r) => `(${Array.from({ length: cols }, (_, c) => `$${r * cols + c + 1}`).join(',')})`).join(',');
+const COLS_PRECO = 8; // company_id, licitacao_id, numero, descricao, unidade, quantidade, valor_referencia, ordem
 
 router.get('/processos/:lid', async (req, res, next) => {
   try {
@@ -260,12 +264,16 @@ router.post('/processos/:lid/itens', async (req, res, next) => {
       : [{ descricao: req.body.descricao, unidade: req.body.unidade, quantidade: num(req.body.quantidade) || 1, valor_referencia: num(req.body.valor_referencia) }];
     const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM precos_itens WHERE company_id=$1 AND licitacao_id=$2', K(req));
     let i = n;
+    const paraInserir = [];
     for (const it of novos) {
       if (!txt(it.descricao)) continue;
       i++;
+      paraInserir.push([...K(req), String(i), txt(it.descricao, 2000), txt(it.unidade, 50), it.quantidade, it.valor_referencia, i]);
+    }
+    if (paraInserir.length) {
       await db.query(
         `INSERT INTO precos_itens (company_id, licitacao_id, numero, descricao, unidade, quantidade, valor_referencia, ordem)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [...K(req), String(i), txt(it.descricao, 2000), txt(it.unidade, 50), it.quantidade, it.valor_referencia, i]);
+         VALUES ${valoresEmLote(paraInserir, COLS_PRECO)}`, paraInserir.flat());
     }
     voltar(req, res, 5, '#itens');
   } catch (e) { next(e); }
@@ -285,15 +293,21 @@ router.post('/processos/:lid/itens/importar-pncp', async (req, res, next) => {
     }
     if (!itens.length) { flash(req, 'aviso', 'O PNCP não retornou itens para esta licitação.'); return voltar(req, res, 5); }
     await db.tx(async (c) => {
+      // P3: uma consulta dos números já existentes + um INSERT em lote, em vez de SELECT+INSERT por item.
+      const { rows: existentes } = await c.query('SELECT numero FROM precos_itens WHERE company_id=$1 AND licitacao_id=$2', K(req));
+      const jaTem = new Set(existentes.map((r) => r.numero));
+      const linhas = [];
       for (const it of itens) {
         const numero = String(it.numeroItem ?? '');
-        const { rows } = await c.query('SELECT 1 FROM precos_itens WHERE company_id=$1 AND licitacao_id=$2 AND numero=$3', [...K(req), numero]);
-        if (rows.length) continue;
+        if (jaTem.has(numero)) continue;
+        jaTem.add(numero); // não duplicar se o PNCP repetir o mesmo número no próprio lote
+        linhas.push([...K(req), numero, String(it.descricao || it.materialOuServicoNome || 'Item').slice(0, 2000), it.unidadeMedida || null,
+          Number(it.quantidade) || 1, it.valorUnitarioEstimado ?? null, Number(it.numeroItem) || 0]);
+      }
+      if (linhas.length) {
         await c.query(
           `INSERT INTO precos_itens (company_id, licitacao_id, numero, descricao, unidade, quantidade, valor_referencia, ordem)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [...K(req), numero, String(it.descricao || it.materialOuServicoNome || 'Item').slice(0, 2000), it.unidadeMedida || null,
-            Number(it.quantidade) || 1, it.valorUnitarioEstimado ?? null, Number(it.numeroItem) || 0]);
+           VALUES ${valoresEmLote(linhas, COLS_PRECO)}`, linhas.flat());
       }
     });
     flash(req, 'ok', `${itens.length} item(ns) importado(s) do PNCP.`);
