@@ -262,7 +262,7 @@ const INICIO = new Date(); // quando este processo subiu
 
 // agendada: rodada automática (de hora em hora). Só ela pula os diários que vêm falhando sempre (src/espera-falhas.js);
 // o botão "Sincronizar", "Testar" e a revisão da IA tentam na hora.
-async function runSync({ sources, agendada = false, log = console.log } = {}) {
+async function runSync({ sources, agendada = false, log = console.log, semPos = false } = {}) {
   // Fila pela fonte que está há mais tempo sem coletar (nunca coletada primeiro). Antes era pela ordem de cadastro:
   // as fontes do fim (Cemig, Caixa, Licitar Digital) só rodavam ~50 min depois do início, e a cada reinício do app
   // (deploy) a fila recomeçava e elas ficavam horas sem coletar (04/12/2026).
@@ -292,7 +292,11 @@ async function runSync({ sources, agendada = false, log = console.log } = {}) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, fila.length) }, trabalhador));
-  if (Object.values(resumo).some((r) => !r.pulada)) Object.assign(resumo, await posProcessar(log));
+  // B2: quando a coleta é só para o aviso de fonte sumir (semPos), não rodar a pós-coleta aqui. Ela inclui o
+  // envio de alertas por WhatsApp, e este runSync pode estar no processo coletor (sem WhatsApp conectado), onde
+  // os alertas seriam perdidos. A pós-coleta normal roda no processo do site na próxima sincronização.
+  if (semPos) { /* pós-coleta fica para a sincronização normal do site */ }
+  else if (Object.values(resumo).some((r) => !r.pulada)) Object.assign(resumo, await posProcessar(log));
   else resumo.skipped = true;
   return resumo;
 }

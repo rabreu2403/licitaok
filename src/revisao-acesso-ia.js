@@ -368,7 +368,7 @@ function processar() {
         console.log(`[revisao-acesso-ia] ${fonte ? fonte.nome : rev.fonte_id}: ${status}${r.ok ? '' : ` (${r.erro})`}`);
         require('./saude-fontes').limpar();
         // Corrigida: coleta a fonte já, para o aviso sumir sem esperar a próxima sincronização.
-        if (r.ok && fonte) require('./sync').runSync({ sources: [fonte.slug] }).catch((e) => console.warn('[revisao-acesso-ia] coleta:', e.message));
+        if (r.ok && fonte) require('./sync').runSync({ sources: [fonte.slug], semPos: true }).catch((e) => console.warn('[revisao-acesso-ia] coleta:', e.message));
       }
     } catch (e) {
       console.error('[revisao-acesso-ia] fila:', e.message);
