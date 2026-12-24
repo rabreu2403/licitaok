@@ -49,6 +49,28 @@ test('alertas: normal não abre; cada pilar abre com a condição repetida', () 
   assert.deepEqual(tipos(V.avaliar(janela(10, { erros_5xx: 1 }), [], 2000)), ['erros']);
 });
 
+test('respostas lentas: a conversa com os agentes não conta; as outras respostas contam', () => {
+  const { EventEmitter } = require('node:events');
+  const D = require('../src/desempenho');
+  const original = V.receber;
+  let recebido;
+  V.receber = (a) => { recebido = a; };
+  try {
+    const pedir = (method, originalUrl, statusCode = 200) => {
+      const res = Object.assign(new EventEmitter(), { statusCode });
+      D.medir({ method, originalUrl }, res, () => {});
+      res.emit('finish');
+    };
+    pedir('POST', '/time/alana/chat');
+    pedir('POST', '/time/sala/mensagens?x=1', 500);
+    D.amostrar();
+    assert.deepEqual([recebido.requisicoes, recebido.erros_5xx, recebido.duracoes.length], [2, 1, 0], 'volume e erros continuam contando');
+    for (const [m, u] of [['GET', '/time'], ['GET', '/time/alana/chat'], ['GET', '/time/sala/mensagens'], ['POST', '/time/alana/chat/limpar'], ['POST', '/a-verificar/1/decidir']]) pedir(m, u);
+    D.amostrar();
+    assert.equal(recebido.duracoes.length, 5);
+  } finally { V.receber = original; }
+});
+
 test('vazamento: só quando o mínimo de cada hora sobe sem parar', () => {
   const h = (l) => l.map((mb, hora) => ({ hora, mb }));
   assert.ok(V.vazamento(h([100, 120, 140, 160, 180, 200])));

@@ -23,7 +23,7 @@ const amostras = []; // [{ em, atraso_ms: { p50, p99, max }, memoria_mb: {...}, 
 let lentas = []; // [{ em, metodo, caminho, ms, status }]
 const novoMinuto = () => ({ requisicoes: 0, lentas: 0, erros_5xx: 0, gc_ms: 0, gc_max_ms: 0 });
 let minuto = novoMinuto();
-let duracoes = []; // tempos (ms) das respostas do minuto, para src/vitais.js
+let duracoes = []; // tempos (ms) das respostas do minuto, sem as conversas com os agentes, para src/vitais.js
 let cpuAntes = process.cpuUsage();
 let emAntes = performance.now();
 let ocupacaoAntes = performance.eventLoopUtilization();
@@ -104,6 +104,10 @@ function iniciar() {
   setInterval(amostrar, 60_000).unref();
 }
 
+// Conversas com os agentes: a resposta espera a IA escrever (uns 5 s), o que não é lentidão do site. Ficam fora do
+// alerta "Respostas lentas"; o tempo delas continua no monitor, em Inteligência artificial e no Time de Licitação.
+const esperaIA = (metodo, url) => metodo === 'POST' && /^\/time\/(sala\/mensagens|[^/]+\/chat)\/?$/.test(String(url).split('?')[0]);
+
 /** Middleware: mede cada requisição e guarda as lentas (só o caminho, sem a query string). */
 function medir(req, res, next) {
   const t0 = process.hrtime.bigint();
@@ -112,7 +116,7 @@ function medir(req, res, next) {
     if (/^\/(static|diag|desempenho)\//.test(req.originalUrl)) return; // arquivos e diagnóstico não são uso do app
     minuto.requisicoes++;
     if (res.statusCode >= 500) minuto.erros_5xx++;
-    if (duracoes.length < 5000) duracoes.push(d);
+    if (duracoes.length < 5000 && !esperaIA(req.method, req.originalUrl)) duracoes.push(d);
     if (d < LENTA_MS) return;
     minuto.lentas++;
     lentas.push({ t: Date.now(), em: new Date().toISOString(), metodo: req.method, caminho: String(req.originalUrl || req.url).split('?')[0].slice(0, 200), ms: Math.round(d), status: res.statusCode });
