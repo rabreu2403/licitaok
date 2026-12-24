@@ -121,6 +121,10 @@ router.post('/processos/:lid/parecer', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.get('/processos/:lid/parecer.pdf', async (req, res, next) => {
+  try { await require('../parecer-pdf').enviar(req, res, req.lic.licitacao_id); } catch (e) { next(e); }
+});
+
 // ---------- Situação da etapa ----------
 router.post('/processos/:lid/etapa/:n', async (req, res, next) => {
   try {

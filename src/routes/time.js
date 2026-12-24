@@ -99,6 +99,10 @@ router.get('/time/alana/parecer/:lid', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.get('/time/alana/parecer/:lid/parecer.pdf', async (req, res, next) => {
+  try { await require('../parecer-pdf').enviar(req, res, Number(req.params.lid) || 0); } catch (e) { next(e); }
+});
+
 // "Gerar de novo" do parecer (mesmo formulário do fluxo).
 router.post('/time/alana/parecer/:lid/parecer', async (req, res, next) => {
   try {

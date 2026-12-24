@@ -3,12 +3,15 @@
 <section class="card parecer-ia" id="parecer">
   <div class="linha">
     <h2>Parecer de IA do edital <% if (pa && pa.status === 'pronto' && c) { %><span class="tag <%= corVer[c.veredito] %>"><%= parecerIA.VEREDITOS[c.veredito] %></span><% } %></h2>
+    <div class="acoes-busca">
+    <% if (pa && pa.status === 'pronto' && c) { %><a class="btn pequeno" href="<%= base %>/parecer.pdf">Baixar em PDF</a><% } %>
     <% if (parecerIA.configurado() && !(pa && pa.status === 'gerando')) { %>
     <form method="post" action="<%= base %>/parecer">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <button class="btn <%= pa ? 'sec pequeno' : '' %>"><%= pa ? 'Gerar de novo' : 'Gerar parecer' %></button>
     </form>
     <% } %>
+    </div>
   </div>
   <% if (!parecerIA.configurado()) { %>
     <p class="muted">O parecer de IA está desligado. O administrador da plataforma precisa definir a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit.</p>

@@ -268,6 +268,7 @@ A IA (Claude) lê as atividades (CNAE) de cada CNPJ, o perfil da empresa (UFs, m
 - Os campos vazios da etapa 1 (resumo, pontos de atenção, riscos) são preenchidos com o parecer; o que a equipe já escreveu não é alterado. O botão **Gerar de novo** refaz o parecer (por exemplo, depois de anexar o edital na etapa 1).
 - **Edital e Termo de Referência sempre juntos:** o app percorre todos os arquivos da compra no PNCP, abre os ZIPs e identifica o Edital e o Termo de Referência (também "TR", "Projeto Básico", "Especificações técnicas") pelo tipo e pelo nome. Os dois entram primeiro na leitura; o TR traz a tabela de especificações técnicas por item.
 - O parecer lista os documentos analisados (com o tipo de cada um) e avisa em vermelho quando o Termo de Referência não foi encontrado; nesse caso, anexe o TR na etapa 1 e clique em **Gerar de novo**.
+- **Baixar em PDF:** com o parecer pronto, o botão baixa o parecer completo em PDF (`src/parecer-pdf.js`), no fluxo do edital e na página da Alana. Segue a permissão por CNPJ do usuário.
 - Arquivos RAR/DOCX e PDFs escaneados sem texto podem não ser lidos; o parecer diz o que leu e o que ficou de fora. Custo típico: de alguns centavos a cerca de US$ 1 por edital, conforme o tamanho.
 - Usa a mesma `ANTHROPIC_API_KEY`. Opcional: `PARECER_MODELO` e `PARECER_ESFORCO` (low, medium, high). Tabela `pareceres_ia`, código em `src/parecer.js`.
 
