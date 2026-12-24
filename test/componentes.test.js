@@ -49,6 +49,16 @@ test('alertas: normal não abre; cada pilar abre com a condição repetida', () 
   assert.deepEqual(tipos(V.avaliar(janela(10, { erros_5xx: 1 }), [], 2000)), ['erros']);
 });
 
+test('respostas lentas: só alerta com 3 ou mais acima do limite, em cada nível', () => {
+  const nivel = (...lentas) => (V.avaliar([minuto({ duracoes: [...Array(9).fill(100), ...lentas] })], [], 2000)[0] || {}).nivel;
+  assert.equal(nivel(9000), undefined, 'uma página lenta só');
+  assert.equal(nivel(9000, 9000), undefined);
+  assert.equal(nivel(2000, 2000, 2000), 'atencao');
+  assert.equal(nivel(2000, 2000, 9000), 'atencao', 'uma muito lenta não torna crítico');
+  assert.equal(nivel(9000, 9000, 9000), 'critico');
+  assert.deepEqual(V.avaliar([minuto({ duracoes: [...Array(97).fill(100), 9000, 9000, 9000] })], [], 2000), [], 'poucas entre muitas');
+});
+
 test('respostas lentas: a conversa com os agentes não conta; as outras respostas contam', () => {
   const { EventEmitter } = require('node:events');
   const D = require('../src/desempenho');
