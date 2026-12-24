@@ -8,7 +8,7 @@
  */
 const db = require('./db');
 const { getJson, getText, sleep, pick } = require('./sources/http');
-const { stripHtml, sem } = require('./sources/text');
+const { stripHtml, sem, removerBlocos } = require('./sources/text');
 const { tokens, prefixQuery } = require('./aderencia');
 
 const BASE = 'https://dadosabertos.compras.gov.br';
@@ -88,10 +88,12 @@ async function importar({ log = console.log } = {}) {
 const LINKS_UTEIS = /produto|servi[cç]o|solu[cç]|sobre|quem-somos|empresa|atua|segmento|catalogo|linha/i;
 
 function textoUtil(html) {
-  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+  html = String(html || '').slice(0, 1000000); // teto p/ evitar custo excessivo em páginas enormes
+  // [^<]* (não [\s\S]*?) no título e nos cabeçalhos: linear, sem o retrocesso que travava a thread (ReDoS).
+  const title = (html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || '';
   const metas = [...html.matchAll(/<meta[^>]+(?:name|property)=["'](?:description|keywords|og:description)["'][^>]*content=["']([^"']+)["']/gi)].map((m) => m[1]);
-  const titulos = [...html.matchAll(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/gi)].map((m) => m[1]);
-  const corpo = html.replace(/<(nav|footer|header|script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ');
+  const titulos = [...html.matchAll(/<h[1-4][^>]*>([^<]*)<\/h[1-4]>/gi)].map((m) => m[1]);
+  const corpo = removerBlocos(html, ['nav', 'footer', 'header', 'script', 'style', 'noscript', 'svg']);
   // Título, metas e cabeçalhos pesam mais (repetidos).
   return [title, title, ...metas, ...metas, ...titulos, ...titulos, stripHtml(corpo)].map(stripHtml).join(' ');
 }

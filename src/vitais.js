@@ -190,6 +190,12 @@ function aoFalhar(e, origem) {
   db.query("INSERT INTO desempenho_alertas (tipo, nivel, detalhe) VALUES ('excecao', 'critico', $1)", [detalhe]).then(sair, sair);
 }
 
+/** Uma promise rejeitada sem tratamento (p.ex. num handler de evento do WhatsApp) NÃO deixa o processo em
+ *  estado indefinido como uma exceção síncrona: registra-se no console e segue, em vez de derrubar o site. */
+function aoRejeitar(e) {
+  console.error('[unhandledRejection]', e);
+}
+
 async function retomar() {
   await db.query("UPDATE desempenho_alertas SET fim = now() WHERE fim IS NULL AND (tipo <> 'excecao' OR inicio < now() - make_interval(hours => $1))", [HORAS_EXCECAO]);
   const { rows } = await db.query("SELECT id, nivel, inicio, detalhe, inicio > now() - interval '10 minutes' AS nova FROM desempenho_alertas WHERE fim IS NULL ORDER BY id DESC");
@@ -211,7 +217,8 @@ function iniciar({ coleta = false } = {}) {
   if (ligado) return;
   ligado = true;
   processo = coleta ? 'coleta' : 'site';
-  process.on('uncaughtException', aoFalhar); // recebe também as promises rejeitadas sem tratamento
+  process.on('uncaughtException', aoFalhar); // exceção síncrona: estado indefinido -> registra e reinicia
+  process.on('unhandledRejection', aoRejeitar); // rejeição sem tratamento: registra e segue, sem derrubar o processo
   if (coleta) return;
   retomar().catch((e) => console.error('[vitais] retomar alertas:', e.message));
   const limpar = () => limparAntigas().catch((e) => console.error('[vitais] limpeza:', e.message));

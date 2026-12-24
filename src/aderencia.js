@@ -846,7 +846,11 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
       if (doZero) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
       continue;
     }
-    let cursor = desde;
+    // Paginação por chave composta (updated_at, id), com updated_at em precisão plena (texto): com ≥1000
+    // editais de mesmo updated_at, o cursor em Date (ms) voltava a casar os mesmos e a página se repetia
+    // para sempre. A chave (updated_at, id) é única, então a varredura sempre avança e termina.
+    let cursorUa = desde;
+    let cursorId = '9223372036854775807'; // maior bigint: 1ª página equivale a updated_at > desde
     let maxVisto = desde;
     // O cálculo leva minutos e o perfil foi lido no início: se o usuário marcar um edital como "sem relevância"
     // ou excluir palavras nesse meio-tempo, o resto do cálculo passa a usar o perfil novo (senão editais
@@ -861,18 +865,20 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
         log(`[aderencia] aprendizado novo no CNPJ ${p.cnpjId}: perfil recarregado no meio do cálculo`);
       }
       const { rows } = await db.query(
-        `SELECT l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, l.updated_at,
+        `SELECT l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, l.updated_at, l.updated_at::text AS cursor_ua,
                 o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
            FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
-          WHERE l.updated_at > $1 AND NOT l.oculta AND l.busca_simples @@ to_tsquery('simple', $2)
-          ORDER BY l.updated_at LIMIT 1000`,
-        [cursor, query],
+          WHERE (l.updated_at, l.id) > ($1::timestamptz, $3::bigint) AND NOT l.oculta AND l.busca_simples @@ to_tsquery('simple', $2)
+          ORDER BY l.updated_at, l.id LIMIT 1000`,
+        [cursorUa, query, cursorId],
       );
       if (!rows.length) break;
       const itens = await calcularCedendo(rows, (r) => ({ id: r.id, nota: calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil) }));
       total += await db.tx((c) => gravarLote(c, p.cnpjId, p.companyId, itens));
-      cursor = rows[rows.length - 1].updated_at;
-      maxVisto = cursor;
+      const ultimo = rows[rows.length - 1];
+      cursorUa = ultimo.cursor_ua;
+      cursorId = ultimo.id;
+      maxVisto = ultimo.updated_at;
       if (rows.length < 1000) break;
     }
     if (doZero) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1 AND calculado_em < $2', [p.cnpjId, inicio]);
