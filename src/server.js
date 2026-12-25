@@ -74,6 +74,10 @@ const assistenteRotas = require('./routes/assistente');
 const licitacoesRotas = require('./routes/licitacoes');
 app.use(emParalelo(marca.locais, ajuda.contadores, assistenteRotas.contador, licitacoesRotas.contador,
   require('./inpi').contador, require('./saude-fontes').contador, require('./vitais').contador));
+app.use((req, res, next) => { // layout escolhido pela pessoa (Minha conta > Layout do app); depois de saber se ela é do suporte
+  if (req.user) res.locals.layoutApp = require('./layout').paraTela(req.user, res.locals.ehSuporte);
+  next();
+});
 
 app.use(require('./routes/auth'));
 app.use(require('./routes/senha'));

@@ -24,6 +24,11 @@
     <button class="btn sec">Salvar</button>
   </form>
   <% } %>
+  <% if (!user.must_change_password) { %>
+  <h2 id="layout">Layout do app</h2>
+  <p class="muted">Posição e ordem do menu, tela inicial, espaçamento e tamanho do texto, separados para computador e celular. Vale só para você.</p>
+  <p><a class="btn sec" href="/conta/layout">Configurar layout</a></p>
+  <% } %>
   <h2 id="cnpjs">CNPJs em que estou habilitado</h2>
   <p class="muted"><small>No Acompanhamento você vê só os editais acompanhados pelos CNPJs em que está habilitado, e edita só nos marcados com "vê e edita". Ao acompanhar um edital, você escolhe um desses CNPJs. <%= user.role === 'admin' ? 'Como administrador, você vê e edita todos; os níveis de cada usuário ficam em Usuários.' : 'Quem altera esta lista é o administrador da empresa (Usuários).' %></small></p>
   <% if (!cnpjs.length) { %><p class="muted">A empresa ainda não tem CNPJs cadastrados.</p><% } else if (user.role === 'admin') { %>

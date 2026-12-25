@@ -1,0 +1,14 @@
+<%- include('partials/header', { titulo: 'Início' }) %>
+<h1>Olá, <%= (user.name || '').trim().split(/\s+/)[0] %></h1>
+<%# Blocos com os mesmos itens, ordem e contadores do menu do celular; os que a pessoa desmarcou vêm depois, menores. %>
+<% const doCelular = layoutApp.itens.slice().sort((x, y) => x.celular.ordem - y.celular.ordem);
+   const ATALHOS = { licitacoes: ['Licitações', '/licitacoes', 'Editais a avaliar'], favoritos: ['Acompanhamento', '/favoritos', 'Editais em andamento'], perfil: ['Perfil', '/empresa/perfil', 'O que a empresa procura'],
+     documentos: ['Documentos', '/documentos/certidoes', 'Certidões e atestados'], time: ['Time de Licitação', '/time', 'Agentes de IA'], usuarios: ['Usuários', '/empresa/usuarios', 'Pessoas da empresa'],
+     ajuda: ['Ajuda', '/ajuda', 'Dúvidas e chamados'], suporte: ['Suporte', '/suporte', 'Fila de chamados'], plataforma: ['Plataforma', '/plataforma/fontes', 'Fontes e desempenho'] };
+   const QTD = { licitacoes: locals.licitacoesNovas, favoritos: locals.emAcompanhamento, perfil: locals.sugestoesPendentes, ajuda: locals.ajudaNovas, suporte: locals.suporteNovas, plataforma: locals.fontesProblema || locals.desempenhoAlertas ? '!' : locals.inpiPendentes }; %>
+<nav class="blocos" aria-label="Menu principal">
+  <% for (const m of doCelular) { const [nome, url, sub] = ATALHOS[m.id]; %>
+  <a class="bloco<%= m.celular.mais ? ' menor' : '' %>" href="<%= url %>"><%- include('partials/menu-icone', { id: m.id }) %><% if (QTD[m.id]) { %><b class="bloco-qtd<%= QTD[m.id] === '!' ? ' alerta' : '' %>"><%= QTD[m.id].toLocaleString('pt-BR') %></b><% } %><strong><%= nome %></strong><small><%= sub %></small></a>
+  <% } %>
+</nav>
+<%- include('partials/footer') %>

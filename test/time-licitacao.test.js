@@ -13,11 +13,11 @@ const base = { user: { name: 'Roberto', company_name: 'Blend IT', role: 'admin' 
 
 test('menu: "Time de Licitação" no lugar de "Assistente"; sugestões pendentes aparecem no Perfil', async () => {
   const html = await ejs.renderFile(path.join(VIEWS, 'partials', 'header.ejs'), { ...base, path: '/time', assistenteLigado: true, sugestoesPendentes: 2 }, { views: [path.join(VIEWS, 'partials')] });
-  assert.match(html, /href="\/time" class="on">Time de Licitação<\/a>/);
+  assert.match(html, /href="\/time" class="on">(?:<svg.*?<\/svg>)?Time de Licitação<\/a>/);
   assert.doesNotMatch(html, /href="\/empresa\/assistente"/);
   assert.match(html, />Perfil <span class="badge"[^>]*>2<\/span><\/a>/);
   const noAssistente = await ejs.renderFile(path.join(VIEWS, 'partials', 'header.ejs'), { ...base, path: '/empresa/assistente/3' }, { views: [path.join(VIEWS, 'partials')] });
-  assert.match(noAssistente, /href="\/empresa\/perfil" class="on">Perfil/);
+  assert.match(noAssistente, /href="\/empresa\/perfil" class="on">(?:<svg.*?<\/svg>)?Perfil/);
 });
 
 test('agentes padrão: seis, na ordem do fluxo, com ícone e parceiro sugerido', () => {
