@@ -4,6 +4,7 @@ const express = require('express');
 const multer = require('multer');
 const Cert = require('../certidoes');
 const At = require('../atestados');
+const Leitura = require('../atestado-leitura');
 const UC = require('../usuarioCnpjs');
 const { requireLogin, requireCompanyAdmin, flash } = require('../middleware');
 
@@ -112,7 +113,7 @@ router.get(ATEST, async (req, res, next) => {
   try {
     const cnpjs = await cnpjsDo(req.user);
     const lista = visiveis(await At.listar(req.user.company_id), cnpjs);
-    res.render('documentos-atestados', { cnpjs, lista, MAX_MB, formatarCnpj: require('../perfil').formatarCnpj });
+    res.render('documentos-atestados', { cnpjs, lista, MAX_MB, ia: Leitura.configurado(), formatarCnpj: require('../perfil').formatarCnpj });
   } catch (e) { next(e); }
 });
 
@@ -121,6 +122,7 @@ const dadosAt = (req) => ({ cnpjId: req.body.cnpj_id, cliente: req.body.cliente,
 router.post(ATEST, comArquivo(ATEST), acao(ATEST, async (req) => {
   await exigirEdicao(req, req.body.cnpj_id);
   await At.criar(req.user, dadosAt(req));
+  if (req.arquivo && Leitura.configurado() && /pdf/i.test(`${req.arquivo.mime} ${req.arquivo.nome}`)) return 'Atestado cadastrado. A IA está lendo o PDF: preenche o que ficou em branco e sugere itens para o Catálogo Inteligente (cerca de 1 minuto).';
   return 'Atestado cadastrado. As notas dos editais deste CNPJ estão sendo recalculadas.';
 }));
 router.post(`${ATEST}/:id/editar`, comArquivo(ATEST), acao(ATEST, async (req) => {
@@ -128,6 +130,13 @@ router.post(`${ATEST}/:id/editar`, comArquivo(ATEST), acao(ATEST, async (req) =>
   await At.editar(req.user, d.id, dadosAt(req));
   return 'Atestado atualizado. As notas dos editais deste CNPJ estão sendo recalculadas.';
 }));
+// Ler (de novo) com a IA: usado nesta tela e no Catálogo Inteligente, para onde volta quando `de` = catalogo.
+router.post(`${ATEST}/:id/ler`, (req, res, next) => acao(req.body.de === 'catalogo' ? '/empresa/catalogo' : ATEST, async () => {
+  const d = await carregar(req, At, 'Atestado');
+  if (!Leitura.configurado()) throw erro('A IA não está configurada (falta a chave ANTHROPIC_API_KEY nos Secrets do Replit).');
+  if (!(await Leitura.iniciar(d.id))) throw erro(d.lendo ? 'Este atestado já está sendo lido.' : 'Para a IA ler, o atestado precisa ter o arquivo em PDF.');
+  return 'A IA está lendo o atestado (cerca de 1 minuto).';
+})(req, res, next));
 router.post(`${ATEST}/:id/arquivar`, acao(ATEST, async (req) => {
   const d = await carregar(req, At, 'Atestado');
   await At.arquivar(req.user, d.id);

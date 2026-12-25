@@ -105,8 +105,8 @@
   <% } %>
   </div>
 
-  <h3>Documentos da empresa (<%= x.docs.length %>)</h3>
-  <p class="muted"><small>Apresentações institucionais, portfólio e casos de sucesso. A IA lê cada um e tira itens para revisar e casos de sucesso. PDF até <%= MAX_PDF_MB %> MB, ou um link (página ou PDF).</small></p>
+  <h3>Documentos da empresa (<%= x.docs.length + (x.atestados || []).length %>)</h3>
+  <p class="muted"><small>Apresentações institucionais, portfólio, casos de sucesso e atestados de capacidade técnica. A IA lê cada um e tira itens para revisar e casos de sucesso. PDF até <%= MAX_PDF_MB %> MB, ou um link (página ou PDF). Os atestados são os mesmos de <a href="/documentos/atestados">Documentos › Atestados</a>: enviado por uma tela, aparece nas duas.</small></p>
   <% if (x.docs.length) { %>
   <div class="cat-docs">
   <% for (const d of x.docs) { %>
@@ -126,8 +126,28 @@
   <% } %>
   </div>
   <% } %>
+  <% if ((x.atestados || []).length) { %>
+  <div class="cat-docs">
+  <% for (const a of x.atestados) { %>
+    <div class="cat linha">
+      <span class="cat-corpo">
+        <span class="tag claro">Atestado de Capacidade Técnica</span>
+        <strong><% if (a.tamanho) { %><a href="/time/vinicius/documento/<%= a.id %>"><%= a.cliente || a.titulo || a.nome_arquivo %></a><% } else { %><%= a.cliente || a.titulo %><% } %></strong>
+        <% if (a.lendo) { %><span class="tag warn" data-gerando>⏳ lendo…</span><% } else if (a.leitura_status === 'lido') { %><span class="tag ok">lido</span><% } else if (a.leitura_status) { %><span class="tag danger">não lido</span><% } %>
+        <% if (a.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= a.editais %> edital(is) em Fiquei na dúvida</a><% } %>
+        <br><small class="muted"><%= a.emitido_em ? 'emitido em ' + dataSimples(a.emitido_em) + ' · ' : '' %>enviado<%= a.autor ? ' por ' + a.autor : '' %> em <%= data(a.criado_em) %><%= a.leitura_msg ? ' · ' + a.leitura_msg : '' %></small>
+        <% if (a.objeto) { %><br><small class="muted cat-evid"><%= resumo(a.objeto, 260) %></small><% } %>
+      </span>
+      <% if (a.podeEditar) { %><span class="acoes-tab">
+        <% if (a.ehPdf) { %><form method="post" action="/documentos/atestados/<%= a.id %>/ler"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="de" value="catalogo"><button class="link" <%= (a.lendo || !ligado) ? 'disabled' : '' %>><%= a.leitura_status ? 'Ler de novo' : 'Ler com a IA' %></button></form><% } %>
+        <a href="/documentos/atestados#a<%= a.id %>">Editar</a>
+      </span><% } %>
+    </div>
+  <% } %>
+  </div>
+  <% } %>
   <form method="post" action="/empresa/catalogo/<%= c.id %>/documentos?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data" class="form inline">
-    <select name="tipo" style="max-width:200px"><% for (const [k, v] of Object.entries(TIPOS_DOC)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
+    <select name="tipo" style="max-width:310px"><% for (const [k, v] of Object.entries(TIPOS_DOC)) { %><option value="<%= k %>"><%= v %></option><% } %><option value="atestado">Atestado de Capacidade Técnica</option></select>
     <input name="titulo" placeholder="Título (opcional)" style="flex:1;min-width:160px">
     <input type="file" name="arquivo" accept="application/pdf,.pdf" style="max-width:260px">
     <input name="url" placeholder="ou cole um link" style="flex:1;min-width:180px">

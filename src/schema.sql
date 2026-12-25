@@ -1540,3 +1540,8 @@ CREATE TABLE IF NOT EXISTS atestados_verificacoes (
   atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, licitacao_id)
 );
+
+-- Leitura do atestado pela IA (serviços prestados -> Catálogo Inteligente; cliente, objeto e emissão em branco). (25/12/2026)
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS leitura_status TEXT;       -- lendo | lido | erro (vazio = nunca lido)
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS leitura_desde TIMESTAMPTZ;
+ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS leitura_msg TEXT;

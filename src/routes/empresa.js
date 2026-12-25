@@ -596,15 +596,20 @@ router.get('/empresa/catalogo', async (req, res, next) => {
     const { rows: ajustes } = await db.query(
       "SELECT * FROM perfil_sugestoes WHERE company_id = $1 AND status = 'pendente' AND origem = 'catalogo' ORDER BY criado_em DESC LIMIT 50", [req.user.company_id]);
     const { rows: [emp] } = await db.query('SELECT catalogo_revisao_em FROM companies WHERE id = $1', [req.user.company_id]);
+    // Atestados: o mesmo cadastro de Documentos › Atestados, só dos CNPJs em que a pessoa está habilitada.
+    const UC = require('../usuarioCnpjs');
+    const niveis = new Map((await UC.daEmpresa(req.user.company_id, req.user.id)).map((c) => [c.id, UC.nivel(req.user, c.id, c.habilitado ? c : null)]));
+    const atestados = (await require('../atestados').listar(req.user.company_id)).filter((a) => niveis.get(a.cnpj_id));
     const porCnpj = cnpjs.map((c) => {
       const meus = itens.filter((i) => i.cnpj_id === c.id).map((i) => ({ ...i, editais: qtd.get(`${c.id}|${i.nome}`) || 0 }));
       return { c, gerando: catIA.gerando(c), sugeridos: meus.filter((i) => i.status === 'sugerido'),
         confirmados: meus.filter((i) => i.status === 'confirmado'), recusados: meus.filter((i) => i.status === 'recusado'),
         docs: docs.filter((d) => d.cnpj_id === c.id).map((d) => ({ ...d, lendo: catIA.lendo(d) })),
+        atestados: atestados.filter((a) => a.cnpj_id === c.id).map((a) => ({ ...a, podeEditar: niveis.get(c.id) === 'editar', editais: qtd.get(`${c.id}|Atestado: ${a.cliente}`) || 0 })),
         casos: casos.filter((k) => k.cnpj_id === c.id).map((k) => ({ ...k, editais: qtd.get(`${c.id}|Caso: ${k.titulo}`) || 0 })) };
     });
     res.render('catalogo-inteligente', { porCnpj, ligado: catIA.configurado(), formatarCnpj: perfil.formatarCnpj,
-      algumGerando: porCnpj.some((x) => x.gerando || x.docs.some((d) => d.lendo)), ajustes, revisaoEm: emp && emp.catalogo_revisao_em,
+      algumGerando: porCnpj.some((x) => x.gerando || x.docs.some((d) => d.lendo) || x.atestados.some((a) => a.lendo)), ajustes, revisaoEm: emp && emp.catalogo_revisao_em,
       TIPOS_DOC: catIA.TIPOS_DOC, MAX_PDF_MB: catIA.MAX_PDF_MB });
   } catch (e) { next(e); }
 });
@@ -662,7 +667,9 @@ router.post('/empresa/catalogo/:id/documentos', async (req, res, next) => {
     try {
       // Formulário multipart: o token CSRF vai no endereço (?_csrf=...), conferido pelo middleware.
       if (!catIA.configurado()) { flash(req, 'erro', 'A IA não está configurada (falta a chave ANTHROPIC_API_KEY nos Secrets do Replit).'); return res.redirect(volta); }
-      const r = await catIA.incluirDocumento(req.user, idNum(req.params.id), { tipo: req.body.tipo, titulo: req.body.titulo, url: req.body.url, arquivo: req.file });
+      const r = req.body.tipo === 'atestado'
+        ? await require('../atestado-leitura').enviar(req.user, cnpjId, { titulo: req.body.titulo, url: req.body.url, arquivo: req.file })
+        : await catIA.incluirDocumento(req.user, idNum(req.params.id), { tipo: req.body.tipo, titulo: req.body.titulo, url: req.body.url, arquivo: req.file });
       flash(req, r.ok ? 'ok' : 'erro', r.mensagem);
       res.redirect(volta);
     } catch (e) { next(e); }

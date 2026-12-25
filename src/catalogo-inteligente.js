@@ -599,7 +599,9 @@ async function revisarCatalogo(companyId, { dias = 7, forcar = false } = {}) {
   dias = Math.min(Math.max(Number(dias) || 7, 1), 180);
   const { rows: cnpjs } = await db.query('SELECT id, cnpj, razao_social, palavras_chave, termos_fracos FROM empresa_cnpjs WHERE company_id = $1 ORDER BY id', [companyId]);
   const { rows: itens } = await db.query('SELECT id, cnpj_id, nome, sinonimos, status, origem FROM catalogo_itens WHERE company_id = $1 ORDER BY cnpj_id, status, nome', [companyId]);
-  const { rows: casos } = await db.query('SELECT cnpj_id, titulo, orgao, ano FROM catalogo_casos WHERE company_id = $1 AND ativo', [companyId]);
+  const { rows: casos } = await db.query(`SELECT cnpj_id, titulo, orgao, ano FROM catalogo_casos WHERE company_id = $1 AND ativo
+     UNION ALL SELECT cnpj_id, 'Atestado: ' || left(objeto, 200), cliente, extract(year FROM emitido_em)::int FROM documentos_empresa
+      WHERE company_id = $1 AND tipo = 'atestados' AND ativo AND objeto IS NOT NULL AND cliente IS NOT NULL`, [companyId]);
   // Catálogo vazio não impede a revisão (antes ela parava aqui, e na produção nunca rodou: dez/2026). A IA ainda
   // revisa o Perfil (palavras excluídas, combinações, termos fracos, produtos) e o catálogo do CNPJ vazio é gerado
   // em segundo plano a partir do CNAE e do site, para a próxima revisão já ter itens.
@@ -694,6 +696,8 @@ module.exports = {
   // etapa 2
   incluirDocumento, lerDocumento, lerEmSegundoPlano, lendo, excluirDocumento, ativarCaso, normalizarCasos,
   TIPOS_DOC, MAX_PDF_MB, ESQUEMA_DOC,
+  // usados por src/atestado-leitura.js
+  INTRO, REGRAS_ITENS, contexto, linhasPerfil, gravarItens, lerJson, ehPdf,
   // etapa 3
   revisarCatalogo, paraSugestao, MOTIVOS_IRRELEVANTE, rotuloMotivo, ESQUEMA_REVISAO,
 };

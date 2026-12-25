@@ -216,10 +216,11 @@ router.post('/time/vinicius/documentos', (req, res, next) => {
     try {
       if (!req.file) { flash(req, 'erro', 'Selecione o arquivo do documento.'); return res.redirect(volta); }
       if ((await UC.acesso(req.user, Number(req.body.cnpj_id) || -1)) !== 'editar') { flash(req, 'erro', 'Você não tem permissão para enviar documentos deste CNPJ.'); return res.redirect(volta); }
-      await Vin.guardar(req.user.company_id, {
+      const docNovo = await Vin.guardar(req.user.company_id, {
         cnpjId: req.body.cnpj_id, tipo: req.body.tipo, titulo: req.body.titulo, validade: req.body.validade,
         arquivo: { nome: Buffer.from(req.file.originalname, 'latin1').toString('utf8'), mime: req.file.mimetype, buffer: req.file.buffer },
       }, req.user);
+      if (req.body.tipo === 'atestados') await require('../atestado-leitura').iniciar(docNovo);
       flash(req, 'ok', `${Vin.POR_TIPO.get(req.body.tipo).nome}: documento guardado.`);
       res.redirect(volta);
     } catch (e) {
