@@ -8,6 +8,7 @@ const rs = require('../resetSenha');
 const CE = require('../confirmarEmail');
 const DE = require('../duas-etapas');
 const perfil = require('../perfil');
+const layout = require('../layout');
 
 const router = express.Router();
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -19,7 +20,7 @@ const cadastrosIp = rs.limitador(5, 60 * 60_000);      // 5 cadastros por hora p
 const codigosUsuario = rs.limitador(10, 15 * 60_000);   // 10 códigos de verificação por 15 minutos por usuário
 const confirmacoes = rs.limitador(3, 60 * 60_000);     // 3 reenvios de confirmação por hora por usuário
 
-router.get('/', (req, res) => (req.user ? res.redirect('/licitacoes') : res.render('home')));
+router.get('/', (req, res) => (req.user ? res.redirect(layout.telaInicial(req.user, req)) : res.render('home')));
 
 // Abre a sessão da pessoa (depois da senha e, se ligada, da verificação em duas etapas).
 async function abrirSessao(req, res, next, u, destino) {
@@ -29,12 +30,12 @@ async function abrirSessao(req, res, next, u, destino) {
   req.session.regenerate((err) => {
     if (err) return next(err);
     req.session.userId = u.id;
-    res.redirect(safeNext(destino));
+    res.redirect(destino ? safeNext(destino) : layout.telaInicial(u, req)); // sem destino: a tela inicial escolhida pela pessoa
   });
 }
 
 router.get('/login', (req, res) => {
-  if (req.user) return res.redirect('/licitacoes');
+  if (req.user) return res.redirect(layout.telaInicial(req.user, req));
   res.render('login', { erro: null, email: '', next: req.query.next || '' });
 });
 
@@ -58,7 +59,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     if (u.totp_segredo) {
       return req.session.regenerate((err) => {
         if (err) return next(err);
-        req.session.duasEtapas = DE.pendente(u, safeNext(req.body.next));
+        req.session.duasEtapas = DE.pendente(u, req.body.next ? safeNext(req.body.next) : '');
         res.redirect('/login/codigo');
       });
     }
@@ -222,6 +223,24 @@ router.post('/conta', requireLogin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Tela inicial em blocos (layout "Início em blocos" do celular): todos os itens do menu em quadros grandes.
+router.get('/inicio', requireLogin, (req, res) => res.render('inicio'));
+
+// Minha conta > Layout do app: cada pessoa escolhe o seu, com opções separadas para computador e celular.
+router.get('/conta/layout', requireLogin, (req, res) => {
+  const prefs = layout.ler(req.user.layout);
+  res.render('layout', { prefs, L: layout, noCelular: layout.ehCelular(req),
+    itens: Object.fromEntries(layout.APARELHOS.map((a) => [a, layout.itensDo(a, prefs, req.user, res.locals.ehSuporte)])) });
+});
+router.post('/conta/layout', requireLogin, async (req, res, next) => {
+  try {
+    const padrao = req.body.acao === 'padrao';
+    await layout.gravar(req.user.id, padrao ? null : layout.doForm(req.body));
+    flash(req, 'ok', padrao ? 'O layout voltou ao padrão no computador e no celular.' : 'Layout salvo. Ele vale para a sua conta em todos os seus aparelhos.');
+    res.redirect('/conta/layout');
+  } catch (e) { next(e); }
+});
+
 router.post('/conta/senha', requireLogin, async (req, res, next) => {
   try {
     const { rows: [u] } = await db.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
@@ -234,7 +253,7 @@ router.post('/conta/senha', requireLogin, async (req, res, next) => {
     await db.query('UPDATE users SET password_hash = $2, must_change_password = false, senha_temporaria_ate = NULL WHERE id = $1', [req.user.id, await bcrypt.hash(nova, rs.BCRYPT_CUSTO)]);
     await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1 AND sid <> $2", [req.user.id, req.sessionID]);
     flash(req, 'ok', 'Senha alterada. As sessões abertas em outros aparelhos foram encerradas.');
-    res.redirect('/licitacoes');
+    res.redirect(layout.telaInicial(req.user, req));
   } catch (e) { next(e); }
 });
 

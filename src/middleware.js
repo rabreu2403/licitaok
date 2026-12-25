@@ -10,7 +10,7 @@ async function loadUser(req, res, next) {
   if (!req.session.userId) return next();
   try {
     const { rows } = await db.query(
-      `SELECT u.id, u.name, u.email, u.role, u.active, u.whatsapp, u.alerta_whatsapp, u.alerta_nota_minima, u.must_change_password, u.is_platform_admin, u.is_suporte, u.gerente_bid, u.equipe_analise, u.equipe_juridica,
+      `SELECT u.id, u.name, u.email, u.role, u.active, u.whatsapp, u.alerta_whatsapp, u.alerta_nota_minima, u.must_change_password, u.is_platform_admin, u.is_suporte, u.gerente_bid, u.equipe_analise, u.equipe_juridica, u.layout,
               c.id AS company_id, c.name AS company_name, c.plano, c.plano_desde
          FROM users u JOIN companies c ON c.id = u.company_id
         WHERE u.id = $1`,

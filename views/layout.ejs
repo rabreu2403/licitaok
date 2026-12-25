@@ -1,0 +1,49 @@
+<%- include('partials/header', { titulo: 'Layout do app' }) %>
+<% const NOMES = { desktop: ['Computador', 'Vale em telas largas.'], celular: ['Celular', 'Vale em telas estreitas (até 900 px), como a do celular.'] };
+   const ROTULOS = { densidade: 'Espaçamento das listas e quadros', texto: 'Tamanho do texto', largura: 'Largura da página' }; %>
+<p class="muted"><a href="/conta">← Minha conta</a></p>
+<h1>Layout do app</h1>
+<p class="muted">Monte o LicitaOK do seu jeito. As escolhas valem só para a sua conta e você pode usar um layout no computador e outro no celular.</p>
+<form method="post" action="/conta/layout" class="layout-form<%= noCelular ? ' celular-antes' : '' %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="layout-grade">
+  <% for (const a of L.APARELHOS) { const p = prefs[a]; %>
+    <section class="card form layout-<%= a %>" aria-labelledby="t-<%= a %>">
+      <div><h2 id="t-<%= a %>"><%= NOMES[a][0] %></h2><small class="muted"><%= NOMES[a][1] %></small></div>
+      <% for (const [campo, ops] of Object.entries(L.OPCOES[a])) { %>
+      <% if (campo === 'menu') { %>
+      <fieldset class="tipos menus"><legend>Layout do menu</legend>
+        <% for (const [v, t] of ops) { %><label class="menu-op"><input type="radio" name="<%= a %>_menu" value="<%= v %>" <%= p.menu === v ? 'checked' : '' %>><span><%- include('partials/menu-desenho', { aparelho: a, tipo: v }) %><%= t %></span></label><% } %>
+      </fieldset>
+      <% continue; } %>
+      <fieldset class="tipos"><legend><%= ROTULOS[campo] %></legend>
+        <% for (const [v, t] of ops) { %><label class="tipo-op"><input type="radio" name="<%= a %>_<%= campo %>" value="<%= v %>" <%= p[campo] === v ? 'checked' : '' %>><span><%= t %></span></label><% } %>
+      </fieldset>
+      <% } %>
+      <label>Tela inicial <select name="<%= a %>_inicio">
+        <% for (const [v, o] of Object.entries(L.INICIO)) { %><option value="<%= v %>" <%= p.inicio === v ? 'selected' : '' %>><%= o.nome %></option><% } %>
+      </select><small>É a que abre ao entrar ou ao tocar no logo.<% if (a === 'celular') { %> No layout Início em blocos, abre sempre a tela de blocos.<% } %></small></label>
+      <div>
+        <strong class="layout-rotulo">Itens do menu</strong>
+        <small class="muted">Use as setas para mudar a ordem. Os desmarcados ficam guardados em "Mais".<% if (a === 'celular') { %> Na barra do rodapé cabem <%= L.NO_RODAPE %> itens; os seguintes também vão para "Mais".<% } %></small>
+        <ol class="layout-itens">
+          <% for (const m of itens[a]) { %>
+          <li>
+            <input type="hidden" name="<%= a %>_ordem" value="<%= m.id %>">
+            <label class="check"><input type="checkbox" name="<%= a %>_mostrar" value="<%= m.id %>" <%= m.oculto ? '' : 'checked' %>> <%= m.nome %></label>
+            <button type="button" data-mover="-1" aria-label="Subir <%= m.nome %>">↑</button>
+            <button type="button" data-mover="1" aria-label="Descer <%= m.nome %>">↓</button>
+          </li>
+          <% } %>
+        </ol>
+      </div>
+    </section>
+  <% } %>
+  </div>
+  <div class="acoes">
+    <button class="btn">Salvar layout</button>
+    <button class="btn sec" name="acao" value="padrao">Voltar ao padrão</button>
+  </div>
+</form>
+<script src="/static/layout.js" defer></script>
+<%- include('partials/footer') %>

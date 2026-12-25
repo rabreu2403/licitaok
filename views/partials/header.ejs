@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<% const LA = (user && locals.layoutApp) || null; %><html lang="pt-BR"<% if (LA && LA.classes) { %> class="<%= LA.classes %>"<% } %>>
 <head>
   <%- include('head', { titulo: typeof titulo !== 'undefined' ? titulo : '', og: typeof og !== 'undefined' ? og : null }) %>
 </head>
@@ -8,17 +8,39 @@
   <div class="wrap topo-in">
     <%- include('marca') %>
     <% if (user) { %>
-    <nav class="menu">
-      <a href="/licitacoes" class="<%= (path.startsWith('/licitacoes') || path.startsWith('/filtros') || path.startsWith('/a-verificar')) ? 'on' : '' %>"<% if (locals.licitacoesNovas) { %> title="<%= licitacoesNovas === 1 ? 'uma licitação nova a avaliar' : licitacoesNovas.toLocaleString('pt-BR') + ' licitações novas a avaliar' %>"<% } %>>Licitações<% if (locals.licitacoesNovas) { %> <b class="qtd"><%= licitacoesNovas.toLocaleString('pt-BR') %></b><% } %></a>
-      <a href="/favoritos" class="<%= path.startsWith('/favoritos') ? 'on' : '' %>">Acompanhamento<% if (locals.emAcompanhamento) { %> <b class="qtd" title="editais em acompanhamento"><%= emAcompanhamento.toLocaleString('pt-BR') %></b><% } %></a>
-      <a href="/empresa/perfil" class="<%= (path.startsWith('/empresa/perfil') || path.startsWith('/empresa/catalogo') || path.startsWith('/empresa/cnpjs') || path.startsWith('/empresa/assistente')) ? 'on' : '' %>">Perfil<% if (locals.sugestoesPendentes) { %> <span class="badge" title="sugestões do assistente do perfil aguardando decisão"><%= sugestoesPendentes %></span><% } %></a>
-      <a href="/documentos/certidoes" class="<%= path.startsWith('/documentos') ? 'on' : '' %>">Documentos</a>
-      <a href="/time" class="<%= path.startsWith('/time') ? 'on' : '' %>">Time de Licitação</a>
-      <% if (user.role === 'admin') { %><a href="/empresa/usuarios" class="<%= path.startsWith('/empresa/usuarios') ? 'on' : '' %>">Usuários</a><% } %>
-      <a href="/ajuda" class="<%= path.startsWith('/ajuda') ? 'on' : '' %>">Ajuda<% if (locals.ajudaNovas) { %> <span class="badge" title="mensagens novas do suporte"><%= ajudaNovas %></span><% } %></a>
-      <% if (locals.ehSuporte) { %><a href="/suporte" class="<%= path.startsWith('/suporte') ? 'on' : '' %>">Suporte<% if (locals.suporteNovas) { %> <span class="badge" title="chamados com mensagem nova"><%= suporteNovas %></span><% } %></a><% } %>
-      <% if (user.is_platform_admin) { %><a href="<%= locals.fontesProblema ? '/plataforma/fontes' : locals.desempenhoAlertas ? '/plataforma/desempenho' : locals.inpiPendentes ? '/plataforma/inpi' : '/plataforma/fontes' %>" class="<%= path.startsWith('/plataforma') ? 'on' : '' %>">Plataforma<% if (locals.fontesProblema) { %> <span class="badge alerta" title="<%= fontesProblema === 1 ? 'uma fonte de licitações com problema' : fontesProblema + ' fontes de licitações com problema' %>">!</span><% } else if (locals.desempenhoAlertas) { %> <span class="badge alerta" title="alerta de desempenho aberto">!</span><% } %><% if (locals.inpiPendentes) { %> <span class="badge<%= locals.inpiAcao ? ' alerta' : '' %>" title="movimentação nova no INPI (registro da marca)"><%= inpiPendentes %></span><% } %></a><% } %>
+    <%# Cada item uma vez no menu e, se a pessoa tirou do menu num aparelho, também em "Mais" (src/layout.js). %>
+    <% const itemMenu = (id, at) => { %>
+      <% if (id === 'licitacoes') { %><a <%- at %> href="/licitacoes" class="<%= (path.startsWith('/licitacoes') || path.startsWith('/filtros') || path.startsWith('/a-verificar')) ? 'on' : '' %>"<% if (locals.licitacoesNovas) { %> title="<%= licitacoesNovas === 1 ? 'uma licitação nova a avaliar' : licitacoesNovas.toLocaleString('pt-BR') + ' licitações novas a avaliar' %>"<% } %>><%- include('menu-icone', { id }) %>Licitações<% if (locals.licitacoesNovas) { %> <b class="qtd"><%= licitacoesNovas.toLocaleString('pt-BR') %></b><% } %></a>
+      <% } else if (id === 'favoritos') { %><a <%- at %> href="/favoritos" class="<%= path.startsWith('/favoritos') ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Acompanhamento<% if (locals.emAcompanhamento) { %> <b class="qtd" title="editais em acompanhamento"><%= emAcompanhamento.toLocaleString('pt-BR') %></b><% } %></a>
+      <% } else if (id === 'perfil') { %><a <%- at %> href="/empresa/perfil" class="<%= (path.startsWith('/empresa/perfil') || path.startsWith('/empresa/catalogo') || path.startsWith('/empresa/cnpjs') || path.startsWith('/empresa/assistente')) ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Perfil<% if (locals.sugestoesPendentes) { %> <span class="badge" title="sugestões do assistente do perfil aguardando decisão"><%= sugestoesPendentes %></span><% } %></a>
+      <% } else if (id === 'documentos') { %><a <%- at %> href="/documentos/certidoes" class="<%= path.startsWith('/documentos') ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Documentos</a>
+      <% } else if (id === 'time') { %><a <%- at %> href="/time" class="<%= path.startsWith('/time') ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Time de Licitação</a>
+      <% } else if (id === 'usuarios') { %><a <%- at %> href="/empresa/usuarios" class="<%= path.startsWith('/empresa/usuarios') ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Usuários</a>
+      <% } else if (id === 'ajuda') { %><a <%- at %> href="/ajuda" class="<%= path.startsWith('/ajuda') ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Ajuda<% if (locals.ajudaNovas) { %> <span class="badge" title="mensagens novas do suporte"><%= ajudaNovas %></span><% } %></a>
+      <% } else if (id === 'suporte') { %><a <%- at %> href="/suporte" class="<%= path.startsWith('/suporte') ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Suporte<% if (locals.suporteNovas) { %> <span class="badge" title="chamados com mensagem nova"><%= suporteNovas %></span><% } %></a>
+      <% } else if (id === 'plataforma') { %><a <%- at %> href="<%= locals.fontesProblema ? '/plataforma/fontes' : locals.desempenhoAlertas ? '/plataforma/desempenho' : locals.inpiPendentes ? '/plataforma/inpi' : '/plataforma/fontes' %>" class="<%= path.startsWith('/plataforma') ? 'on' : '' %>"><%- include('menu-icone', { id }) %>Plataforma<% if (locals.fontesProblema) { %> <span class="badge alerta" title="<%= fontesProblema === 1 ? 'uma fonte de licitações com problema' : fontesProblema + ' fontes de licitações com problema' %>">!</span><% } else if (locals.desempenhoAlertas) { %> <span class="badge alerta" title="alerta de desempenho aberto">!</span><% } %><% if (locals.inpiPendentes) { %> <span class="badge<%= locals.inpiAcao ? ' alerta' : '' %>" title="movimentação nova no INPI (registro da marca)"><%= inpiPendentes %></span><% } %></a>
+      <% } %>
+    <% }; %>
+    <% const padrao = ['licitacoes', 'favoritos', 'perfil', 'documentos', 'time', user.role === 'admin' && 'usuarios', 'ajuda', locals.ehSuporte && 'suporte', user.is_platform_admin && 'plataforma'].filter(Boolean);
+       const itensMenu = LA ? LA.itens : padrao.map((id, i) => ({ id, desktop: { ordem: i }, celular: { ordem: i } }));
+       const ordemMenu = (m) => `style="--od:${m.desktop.ordem};--oc:${m.celular.ordem}"`;
+       const emMais = itensMenu.filter((m) => m.desktop.mais || m.celular.mais);
+       // Itens guardados em "Mais" que têm aviso: o botão "Mais" ganha uma bolinha.
+       const avisos = { perfil: locals.sugestoesPendentes, ajuda: locals.ajudaNovas, suporte: locals.suporteNovas, plataforma: locals.fontesProblema || locals.desempenhoAlertas || locals.inpiPendentes };
+       const soEm = (d, c) => (d && c ? '' : d ? ' so-d' : c ? ' so-c' : ' so-d so-c'); %>
+    <button type="button" class="menu-abrir" aria-label="Abrir o menu" aria-expanded="false" aria-controls="menu-barra"><span></span><span></span><span></span></button>
+    <a class="menu-inicio" href="/inicio">Início</a>
+    <div class="menu-barra" id="menu-barra">
+    <nav class="menu<%= emMais.length ? ' com-mais' : '' %>" aria-label="Menu principal">
+      <% for (const m of itensMenu) { %><% if (m.desktop.mais && m.celular.mais) continue; %><% itemMenu(m.id, `${ordemMenu(m)}${m.desktop.mais ? ' data-so="c"' : m.celular.mais ? ' data-so="d"' : ''}`); %><% } %>
     </nav>
+    <% if (emMais.length) { %>
+    <details class="menu-mais<%= soEm(emMais.some((m) => m.desktop.mais), emMais.some((m) => m.celular.mais)) %>">
+      <summary><%- include('menu-icone', { id: 'mais' }) %>Mais<% const comAviso = emMais.filter((m) => avisos[m.id]); if (comAviso.length) { %> <i class="bolinha<%= soEm(comAviso.some((m) => m.desktop.mais), comAviso.some((m) => m.celular.mais)) %>" title="há avisos em um item guardado aqui"></i><% } %></summary>
+      <div class="menu-mais-lista"><% for (const m of emMais) { %><% itemMenu(m.id, `${ordemMenu(m)}${m.desktop.mais && m.celular.mais ? '' : m.desktop.mais ? ' data-so="d"' : ' data-so="c"'}`); %><% } %></div>
+    </details>
+    <% } %>
+    </div>
     <script src="/static/menu-ativo.js"></script>
     <div class="quem">
       <span class="nome"><a href="/conta"><%= user.name %></a><small><%= user.company_name %><%= user.role === 'admin' ? ' · administrador' : '' %></small></span>

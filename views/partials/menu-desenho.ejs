@@ -1,0 +1,11 @@
+<% /* Miniatura do layout do menu na tela de configuração: escuro = menu, claro = conteúdo. */
+const cel = aparelho === 'celular'; const L = cel ? 46 : 104; const A = cel ? 78 : 66;
+const linhas = (x, y, w, n, h) => Array.from({ length: n }, (_, i) => `<rect class="c" x="${x}" y="${y + i * (h + 4)}" width="${w}" height="${h}" rx="2"/>`).join('');
+const D = {
+  topo: () => `<rect class="m" width="${L}" height="${cel ? 18 : 12}"/><path class="t" d="${cel ? 'M5 13h8M17 13h8M29 13h8' : 'M8 6h10M36 6h8M48 6h8M60 6h8'}"/>` + linhas(cel ? 5 : 14, cel ? 24 : 19, cel ? 36 : 76, cel ? 4 : 3, cel ? 9 : 10),
+  lateral: () => `<rect class="m" width="26" height="${A}"/><path class="t" d="M5 9h12M5 20h15M5 28h13M5 36h15"/>` + linhas(34, 8, 62, 4, 9),
+  trilho: () => `<rect class="m" width="13" height="${A}"/><path class="t" d="M5 9h3M5 20h3M5 28h3M5 36h3"/>` + linhas(21, 8, 75, 4, 9),
+  rodape: () => `<rect class="m" width="${L}" height="8"/>` + linhas(5, 14, 36, 4, 8) + `<rect class="m" y="65" width="${L}" height="13"/><path class="t" d="M6 71.500h4M16 71.500h4M26 71.500h4M36 71.500h4"/>`,
+  gaveta: () => linhas(5, 14, 36, 4, 9) + `<rect class="m" width="${L}" height="9"/><rect class="m" y="9" width="29" height="${A}"/><path class="t" d="M5 5h6M5 20h15M5 29h12M5 38h15M5 47h12"/>`,
+  blocos: () => `<rect class="m" width="${L}" height="9"/>` + [0, 1, 2].map((i) => [5, 25].map((x) => `<rect class="c" x="${x}" y="${15 + i * 20}" width="16" height="16" rx="3"/>`).join('')).join(''),
+}; %><svg class="desenho" viewBox="0 0 <%= L %> <%= A %>" width="<%= L %>" height="<%= A %>" aria-hidden="true"><%- D[tipo]() %></svg>

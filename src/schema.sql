@@ -1545,3 +1545,6 @@ CREATE TABLE IF NOT EXISTS atestados_verificacoes (
 ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS leitura_status TEXT;       -- lendo | lido | erro (vazio = nunca lido)
 ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS leitura_desde TIMESTAMPTZ;
 ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS leitura_msg TEXT;
+
+-- Layout do app escolhido por cada usuário, separado para computador e celular (src/layout.js). NULL = padrão. (25/12/2026)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS layout JSONB;
