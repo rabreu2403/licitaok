@@ -25,18 +25,24 @@ const termosDe = (v) => [...new Set(String(v || '').split(/[,;\n]+/).map((t) => 
 async function listar(companyId, cnpjId = null) {
   const { rows } = await db.query(
     `SELECT d.id, d.cnpj_id, d.titulo, d.cliente, d.objeto, d.emitido_em::text AS emitido_em, d.termos, d.nome_arquivo, d.mime, d.tamanho, d.criado_em,
+            d.leitura_status, d.leitura_desde, d.leitura_msg,
             u.name AS autor, e.cnpj, e.razao_social
        FROM documentos_empresa d JOIN empresa_cnpjs e ON e.id = d.cnpj_id LEFT JOIN users u ON u.id = d.enviado_por
       WHERE d.company_id = $1 AND d.ativo AND d.tipo = '${TIPO}' AND ($2::int IS NULL OR d.cnpj_id = $2)
       ORDER BY d.emitido_em DESC NULLS LAST, d.id DESC`, [companyId, cnpjId]);
   // Enviado pelo cofre do Vinicius, antes desta tela: falta cliente e objeto, então ainda não conta no perfil.
-  return rows.map((d) => ({ ...d, incompleto: !d.objeto || !d.cliente }));
+  const { lendo } = require('./atestado-leitura');
+  return rows.map((d) => ({ ...d, incompleto: !d.objeto || !d.cliente, lendo: lendo(d), ehPdf: d.tamanho > 0 && /pdf/i.test(`${d.mime} ${d.nome_arquivo}`) }));
 }
 
 const obter = async (companyId, id) => (await listar(companyId)).find((d) => d.id === Number(id)) || null;
 
-function campos(dados) {
+// Com o PDF anexado e a IA ligada, o que ficar em branco a IA preenche; sem isso, os três campos são obrigatórios.
+const iaPreenche = (a) => configurado() && !!a && /pdf/i.test(`${a.mime} ${a.nome}`);
+
+function campos(dados, { opcional = false } = {}) {
   const c = { cliente: txt(dados.cliente, 200), objeto: txt(dados.objeto, 3000), emitido: dataOuNull(dados.emitido_em), termos: termosDe(dados.termos) };
+  if (opcional) return c;
   if (!c.cliente) throw publico('Informe o nome do cliente.');
   if (!c.objeto) throw publico('Informe o objeto do atestado.');
   if (!c.emitido) throw publico('Informe a data de emissão.');
@@ -51,10 +57,11 @@ async function aposMudar(user, d, detalhe) {
 }
 
 async function criar(user, dados) {
-  const c = campos(dados);
+  const c = campos(dados, { opcional: iaPreenche(dados.arquivo) });
   const id = await V.guardar(user.company_id, { cnpjId: dados.cnpjId, tipo: TIPO, titulo: c.cliente, arquivo: dados.arquivo || null, semArquivo: true,
     cliente: c.cliente, objeto: c.objeto, emitidoEm: c.emitido, termos: c.termos }, user);
-  await aposMudar(user, { cnpj_id: Number(dados.cnpjId) }, `atestado incluído: ${c.cliente}`);
+  await aposMudar(user, { cnpj_id: Number(dados.cnpjId) }, `atestado incluído: ${c.cliente || dados.arquivo.nome}`);
+  await require('./atestado-leitura').iniciar(id);
   return id;
 }
 
@@ -69,6 +76,7 @@ async function editar(user, id, dados) {
     const a = dados.arquivo;
     await db.query('UPDATE documentos_empresa SET nome_arquivo = $3, mime = $4, tamanho = $5, conteudo = $6 WHERE id = $1 AND company_id = $2 AND tamanho = 0',
       [d.id, user.company_id, String(a.nome).slice(0, 250), a.mime || null, a.buffer.length, a.buffer]);
+    await require('./atestado-leitura').iniciar(d.id);
   }
   await aposMudar(user, d, `atestado alterado: ${c.cliente}`);
   return true;
@@ -223,4 +231,4 @@ async function paraEdital(companyId, l) {
   return { lista, verificacao: v || null, mudou: !!(v && v.status === 'pronto' && (v.cnpj_id !== l.cnpj_id || v.atestados !== assinatura(lista))), CONCLUSOES, SITUACOES, ia: configurado() };
 }
 
-module.exports = { listar, obter, criar, editar, arquivar, parecido, verificar, paraEdital, normalizar, montarPedido, CONCLUSOES, SITUACOES, LIMITE_DIA };
+module.exports = { aposMudar, listar, obter, criar, editar, arquivar, parecido, verificar, paraEdital, normalizar, montarPedido, CONCLUSOES, SITUACOES, LIMITE_DIA };

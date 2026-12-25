@@ -1,7 +1,7 @@
 <%- include('partials/header', { titulo: 'Atestados de clientes' }) %>
 <%- include('partials/documentos-abas', { aba: 'atestados' }) %>
 <% const editaveis = cnpjs.filter((c) => c.pode_editar); const incompletos = lista.filter((d) => d.incompleto).length; %>
-<p class="muted" style="max-width:900px">Os atestados refinam o perfil do CNPJ: um edital com objeto parecido ganha 1 ponto na nota ou vai para "A verificar", nunca perde. Em cada edital acompanhado, na etapa Habilitação técnica, a IA confere se eles atendem ao que é exigido.</p>
+<p class="muted" style="max-width:900px">Os atestados refinam o perfil do CNPJ: um edital com objeto parecido ganha 1 ponto na nota ou vai para "A verificar", nunca perde. Com o PDF, a IA também tira os serviços prestados e os sugere no <a href="/empresa/catalogo">Catálogo Inteligente</a>. Em cada edital acompanhado, na etapa Habilitação técnica, a IA confere se eles atendem ao que é exigido.</p>
 <% if (incompletos) { %><div class="flash aviso"><%= incompletos === 1 ? '1 atestado está sem cliente ou objeto e ainda não conta' : incompletos + ' atestados estão sem cliente ou objeto e ainda não contam' %> nas notas. Use "Editar" para completar.</div><% } %>
 <section class="card">
   <h2>Atestados (<%= lista.length %>)</h2>
@@ -10,7 +10,7 @@
   <table class="tabela vin-tabela doc-tabela"><thead><tr><th>Cliente</th><th>Objeto</th><th>Emissão</th><th>CNPJ</th><th></th></tr></thead><tbody>
   <% for (const d of lista) { const nome = d.cliente || d.titulo || d.nome_arquivo; %>
     <tr id="a<%= d.id %>">
-      <td><b><% if (d.tamanho) { %><a href="/time/vinicius/documento/<%= d.id %>" title="Baixar o arquivo"><%= nome %></a><% } else { %><%= nome %><% } %></b><% if (!d.tamanho) { %><br><small class="muted">sem arquivo</small><% } %><% if (d.incompleto) { %> <span class="tag warn">completar dados</span><% } %></td>
+      <td><b><% if (d.tamanho) { %><a href="/time/vinicius/documento/<%= d.id %>" title="Baixar o arquivo"><%= nome %></a><% } else { %><%= nome %><% } %></b><% if (!d.tamanho) { %><br><small class="muted">sem arquivo</small><% } %><% if (d.incompleto) { %> <% if (!d.lendo) { %><span class="tag warn">completar dados</span><% } %><% } %><% if (d.lendo) { %> <span class="tag warn" data-recarregar>⏳ lendo…</span><% } else if (d.leitura_msg) { %><br><small class="muted"><%= d.leitura_status === 'erro' ? 'Não lido pela IA: ' : 'Lido pela IA: ' %><%= d.leitura_msg %></small><% } %></td>
       <td><%= d.objeto ? resumo(d.objeto, 260) : '—' %><% if (d.termos.length) { %><br><small class="muted">Comprova: <%= d.termos.join(', ') %></small><% } %></td>
       <td><%= dataSimples(d.emitido_em) %></td>
       <td><%= formatarCnpj(d.cnpj) %><% if (d.razao_social) { %><br><small class="muted"><%= d.razao_social %></small><% } %></td>
@@ -24,6 +24,7 @@
             <% if (!d.tamanho) { %><label>Arquivo <input type="file" name="arquivo"></label><% } %>
             <button class="btn pequeno">Salvar</button>
           </form></details>
+        <% if (ia && d.ehPdf && !d.lendo) { %><form method="post" action="/documentos/atestados/<%= d.id %>/ler"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= d.leitura_status ? 'Ler de novo' : 'Ler com a IA' %></button></form><% } %>
         <form method="post" action="/documentos/atestados/<%= d.id %>/arquivar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Arquivar</button></form>
       <% } %></td>
     </tr>
@@ -36,18 +37,19 @@
   <h2>Cadastrar atestado</h2>
   <form method="post" action="/documentos/atestados?_csrf=<%= csrf %>" enctype="multipart/form-data" class="form">
     <div class="grade3">
-      <label>Nome do cliente <input name="cliente" maxlength="200" required placeholder="Quem emitiu o atestado"></label>
-      <label>Data de emissão <input type="date" name="emitido_em" required></label>
+      <label>Nome do cliente <input name="cliente" maxlength="200"<%= ia ? '' : ' required' %> placeholder="Quem emitiu o atestado"></label>
+      <label>Data de emissão <input type="date" name="emitido_em"<%= ia ? '' : ' required' %>></label>
       <label>CNPJ da empresa <select name="cnpj_id" required><% if (editaveis.length > 1) { %><option value="">Escolha…</option><% } %><% for (const c of editaveis) { %><option value="<%= c.id %>"><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></option><% } %></select></label>
     </div>
-    <label>Objeto <textarea name="objeto" rows="3" maxlength="3000" required placeholder="O que foi fornecido ou executado, com quantidades e período"></textarea></label>
+    <label>Objeto <textarea name="objeto" rows="3" maxlength="3000"<%= ia ? '' : ' required' %> placeholder="O que foi fornecido ou executado, com quantidades e período"></textarea></label>
     <div class="grade3">
       <label>Palavras que ele comprova (opcional) <input name="termos" placeholder="Ex.: sustentação de sistemas, service desk"></label>
       <label>Arquivo (PDF, até <%= MAX_MB %> MB) <input type="file" name="arquivo"></label>
     </div>
     <button class="btn">Cadastrar</button>
-    <p class="muted"><small>Com o PDF, a IA lê os quantitativos do atestado ao conferir o edital. Separe as palavras por vírgula: um edital que cite uma delas é tratado como parecido.</small></p>
+    <p class="muted"><small><% if (ia) { %>Com o PDF anexado, pode deixar cliente, data e objeto em branco: a IA preenche. <% } %>Com o PDF, a IA lê os quantitativos do atestado ao conferir o edital. Separe as palavras por vírgula: um edital que cite uma delas é tratado como parecido.</small></p>
   </form>
 </section>
 <% } %>
+<script src="/static/recarregar.js" defer></script>
 <%- include('partials/footer') %>

@@ -122,6 +122,7 @@ test('banco: atestado entra na nota do CNPJ e a IA confere com as exigências do
   process.env.ANTHROPIC_API_KEY = 'x';
   const orig = assistente.criarMensagem;
   let pedido;
+  assistente.criarMensagem = async () => { throw new Error('IA fora do ar'); }; // a leitura automática do PDF não sai para a rede
   try {
     assert.match((await At.verificar(u, l.id)).erro, /parecer/);
     await db.query("INSERT INTO pareceres_ia (company_id, licitacao_id, status, conteudo) VALUES ($1, $2, 'pronto', $3)", [c.id, l.id,
@@ -151,5 +152,42 @@ test('banco: atestado entra na nota do CNPJ e a IA confere com as exigências do
     assert.strictEqual(await At.arquivar(u, id), true);
     assert.deepStrictEqual((await aderencia.carregarPerfis(c.id))[0].perfil.casos, []);
     await aderencia.pontuar({ companyId: c.id }); // espera a fila de recálculo
+  } finally { assistente.criarMensagem = orig; if (chaveAntes === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = chaveAntes; }
+});
+
+test('banco: atestado enviado pelo Catálogo Inteligente é um cadastro só: a IA preenche o que falta e sugere os serviços', pular, async () => {
+  const db = require('../src/db');
+  const At = require('../src/atestados');
+  const L = require('../src/atestado-leitura');
+  const assistente = require('../src/assistente');
+  const { c, u, e } = await empresa(db, 'Leitura');
+  const chaveAntes = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'x';
+  const orig = assistente.criarMensagem;
+  let resposta = { e_atestado: true, quantos: 2, cliente: 'Prefeitura X', objeto: 'Manutenção de no-breaks em 12 escolas', emitido_em: '2025-02-31', termos: ['manutenção de no-break', 'serviços'],
+    itens: [{ nome: 'manutenção de no-break', tipo: 'servico', sinonimos: ['UPS'], origem: 'documento', evidencia: 'executou a manutenção' }] };
+  assistente.criarMensagem = async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(resposta) }] });
+  const lido = async (id) => { for (let i = 0; i < 80; i++) { const d = await At.obter(c.id, id); if (d.leitura_status !== 'lendo') return d; await new Promise((ok) => setTimeout(ok, 25)); } throw new Error('não terminou'); };
+  const arq = (b) => ({ originalname: 'atestado.pdf', buffer: Buffer.from(b), size: b.length });
+  try {
+    assert.strictEqual((await L.enviar(u, e.id, { arquivo: arq('não é pdf') })).ok, false);
+    assert.strictEqual((await L.enviar(u, e.id, {})).ok, false);
+    const r = await L.enviar(u, e.id, { titulo: '', arquivo: arq('%PDF-1.4 x') });
+    const d = await lido(r.id);
+    assert.deepStrictEqual([d.leitura_status, d.cliente, d.objeto, d.emitido_em, d.termos, d.incompleto], ['lido', 'Prefeitura X', 'Manutenção de no-breaks em 12 escolas', null, ['manutenção de no-break'], false]);
+    assert.match(d.leitura_msg, /1 item novo.*data de emissão.*2 atestados/);
+    const { rows: itens } = await db.query('SELECT nome, status, origem FROM catalogo_itens WHERE cnpj_id = $1', [e.id]);
+    assert.deepStrictEqual(itens, [{ nome: 'manutenção de no-break', status: 'sugerido', origem: 'documento' }]);
+    assert.strictEqual((await aderencia.carregarPerfis(c.id))[0].perfil.casos.length, 1); // conta uma vez só
+    // Por Documentos, o que a pessoa escreveu não é trocado pela IA; ler de novo não duplica item.
+    const id2 = await At.criar(u, { cnpjId: e.id, cliente: 'Escrito à mão', arquivo: pdf });
+    const d2 = await lido(id2);
+    assert.deepStrictEqual([d2.cliente, d2.objeto], ['Escrito à mão', 'Manutenção de no-breaks em 12 escolas']);
+    assert.match(d2.leitura_msg, /0 itens novos/);
+    await assert.rejects(At.criar(u, { cnpjId: e.id, cliente: 'Sem arquivo' }), /objeto/);
+    resposta = { ...resposta, e_atestado: false };
+    assert.strictEqual(await L.iniciar(r.id), true);
+    assert.strictEqual((await lido(r.id)).leitura_status, 'erro');
+    await aderencia.pontuar({ companyId: c.id });
   } finally { assistente.criarMensagem = orig; if (chaveAntes === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = chaveAntes; }
 });

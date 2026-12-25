@@ -167,7 +167,7 @@ async function contexto(companyId, l) {
   const completos = atestados.filter((a) => !a.incompleto && (!participante || a.cnpj_id === participante)).slice(0, 30);
   if (completos.length) {
     linhas.push('Atestados de capacidade técnica da empresa:');
-    for (const a of completos) linhas.push(`- CNPJ ${a.cnpj} · cliente ${a.cliente} · emitido em ${a.emitido_em} · objeto: ${a.objeto.slice(0, 400)}`);
+    for (const a of completos) linhas.push(`- CNPJ ${a.cnpj} · cliente ${a.cliente} · emitido em ${a.emitido_em || 'data não informada'} · objeto: ${a.objeto.slice(0, 400)}`);
   }
   const d = (v) => (v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'não informado');
   const lic = [
