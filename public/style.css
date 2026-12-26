@@ -964,3 +964,13 @@ span.ag-chave { cursor: default; }
 .doc-acao .form { padding: .6rem 0 .8rem; min-width: 220px; }
 .doc-rotulo { display: none; }
 @media (max-width: 760px) { .doc-rotulo { display: inline; color: var(--muted); } }
+
+/* Entrar com Google, Apple e LinkedIn */
+.social-botoes { display: grid; gap: .6rem; margin-top: 1.2rem; }
+.btn-social { display: flex; align-items: center; justify-content: center; gap: .65rem; padding: .7rem 1rem; border: 1px solid var(--borda); border-radius: 999px; background: var(--card); color: var(--txt); font-weight: 600; }
+.btn-social:hover { background: var(--creme2); text-decoration: none; }
+.social-ou { display: flex; align-items: center; gap: .8rem; margin: 1.2rem 0 .8rem; color: var(--muted); font-size: .88rem; }
+.social-ou::before, .social-ou::after { content: ""; flex: 1; border-top: 1px solid var(--borda); }
+.social-conta { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .7rem 0; border-top: 1px solid var(--borda); }
+.social-conta form { display: flex; gap: .5rem; margin-left: auto; flex-wrap: wrap; }
+.social-conta input[type=password] { width: 13rem; max-width: 100%; }

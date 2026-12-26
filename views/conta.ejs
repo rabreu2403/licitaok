@@ -47,6 +47,26 @@
   </ul>
   <% } %>
   <% } %>
+  <% if (loginSocial.length || vinculadas.length) { %>
+  <h2 id="social">Entrar com Google, Apple ou LinkedIn</h2>
+  <% const nomes = { google: 'Google', apple: 'Apple', linkedin: 'LinkedIn' }; %>
+  <% for (const s of vinculadas) { %>
+  <div class="social-conta"><%- include('partials/social-icone', { id: s.provedor }) %> <span><strong><%= nomes[s.provedor] || s.provedor %></strong><%= s.email ? ' · ' + s.email : '' %></span>
+    <form method="post" action="/conta/social/<%= s.id %>/desvincular"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec pequeno">Desvincular</button></form>
+  </div>
+  <% } %>
+  <% if (!semSenha && !user.must_change_password) { for (const p of loginSocial.filter((x) => !vinculadas.some((s) => s.provedor === x.id))) { %>
+  <div class="social-conta"><%- include('partials/social-icone', { id: p.id }) %> <span><strong><%= p.nome %></strong> · não vinculada</span>
+    <form method="post" action="/conta/social/<%= p.id %>/vincular"><input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="password" name="senha" required autocomplete="current-password" placeholder="Senha do LicitaOK" aria-label="Senha do LicitaOK para vincular <%= p.nome %>"><button class="btn sec pequeno">Vincular</button></form>
+  </div>
+  <% } } %>
+  <% } %>
+  <% if (semSenha) { %>
+  <h2>Criar senha</h2>
+  <p class="muted">Você entra sem senha no LicitaOK. Com uma senha, também pode entrar pelo e-mail, vincular outras contas e ligar a verificação em duas etapas.</p>
+  <form method="post" action="/conta/criar-senha"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Receber link por e-mail</button></form>
+  <% } else { %>
   <h2>Alterar senha</h2>
   <form method="post" action="/conta/senha" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -58,6 +78,7 @@
     <small class="muted">Mínimo de 10 caracteres, com pelo menos 3 destes: letra minúscula, letra maiúscula, número e símbolo. As sessões abertas em outros aparelhos são encerradas.</small>
     <button class="btn">Alterar senha</button>
   </form>
+  <% } %>
   <% if (!user.must_change_password) { %>
   <h2 id="duas-etapas">Verificação em duas etapas</h2>
   <p class="muted"><%= duasEtapas ? 'Ligada. Ao entrar, o LicitaOK pede também o código do aplicativo autenticador.' : 'Desligada. Ao ligar, o LicitaOK passa a pedir também um código do seu celular para entrar.' %><% if (!duasEtapas && (user.role === 'admin' || user.is_platform_admin)) { %> <strong>Recomendada para administradores.</strong><% } %></p>

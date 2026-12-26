@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <%- include('partials/head', { titulo: 'Abrindo ' + nome }) %>
+  <meta http-equiv="refresh" content="0;url=<%= url %>">
+</head>
+<body>
+<section class="card estreito" style="margin:15vh auto;text-align:center">
+  <h1>Abrindo o <%= nome %>…</h1>
+  <p><a class="btn" href="<%= url %>">Continuar</a></p>
+</section>
+</body>
+</html>

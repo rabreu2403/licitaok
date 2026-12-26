@@ -222,6 +222,24 @@ O Replit tem dois bancos: o de **desenvolvimento** (o do Shell e do botão Run) 
 - **Layout do app:** em Minha conta > Layout do app, cada usuário escolhe o próprio layout, um para o computador (menu no topo, lateral ou barra estreita) e outro para o celular (menu no topo, barra no rodapé, menu ☰ ou início em blocos), além da ordem dos itens do menu, tela inicial, espaçamento, tamanho do texto e largura da página. Fica em `users.layout`; vazio é o padrão. Regras em `src/layout.js` e `public/layout.css`.
 - **Esqueci minha senha:** na tela de login, o próprio usuário pede um link por e-mail (vale 30 minutos e uma única vez). A resposta é sempre a mesma, exista ou não a conta; só o hash do token fica no banco; o link usa `APP_URL`; ao trocar a senha, todas as sessões abertas do usuário são encerradas. Limites: 3 pedidos por hora por e-mail e 20 por hora por IP.
 
+### Entrar com Google, Apple e LinkedIn
+
+Os botões aparecem no login e no cadastro. Cada um só aparece quando **todos** os Secrets dele existem; sem eles nada muda. `APP_URL` precisa ser o endereço público (`https://licitaok.com.br`): é para lá que o provedor devolve a pessoa.
+
+| Provedor | Onde criar | Endereço de retorno a cadastrar | Secrets |
+|---|---|---|---|
+| Google | https://console.cloud.google.com/auth/clients (tipo "Aplicativo da Web"; em Público-alvo, "Externo" e publicado) | `https://licitaok.com.br/entrar/google/retorno` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| LinkedIn | https://www.linkedin.com/developers/apps (produto "Sign In with LinkedIn using OpenID Connect") | `https://licitaok.com.br/entrar/linkedin/retorno` | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` |
+| Apple | https://developer.apple.com/account/resources (exige Apple Developer Program, pago): um App ID e um Services ID com "Sign in with Apple", e uma chave `.p8` | `https://licitaok.com.br/entrar/apple/retorno` | `APPLE_CLIENT_ID` (o Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (o conteúdo do `.p8`) |
+
+- **Já é usuário:** se o e-mail confirmado pelo provedor é o do usuário, a conta é ligada na primeira entrada e a pessoa recebe um aviso por e-mail. Se o e-mail é outro, ela vincula em **Minha conta** (pede a senha). Depois vale o identificador do provedor, mesmo que o e-mail mude.
+- **Administradores da plataforma e suporte** nunca são ligados só pelo e-mail: entram com a senha e vinculam em Minha conta.
+- **Não é usuário:** vai para o cadastro da empresa com nome e e-mail preenchidos, sem criar senha nem confirmar o e-mail.
+- **A verificação em duas etapas continua valendo** depois do provedor. Usuário desativado não entra.
+- Quem não tem senha pode criar uma em Minha conta (link por e-mail).
+- **Apple com "Ocultar meu e-mail":** a pessoa fica com um endereço `@privaterelay.appleid.com`. Para os avisos chegarem, cadastre o domínio de envio na Apple, em Services > Sign in with Apple for Email Communication.
+- Código em `src/login-social.js` e `src/routes/social.js`; tabela `login_social`. Os tokens do provedor não são guardados.
+
 ### Configurar o envio de e-mail (Resend)
 
 1. Crie uma conta em https://resend.com e, em **Domains**, adicione o domínio (ex.: `licitaok.com.br`). Cadastre no seu provedor de DNS os registros que a Resend mostrar e espere ficar "Verified".

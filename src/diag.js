@@ -27,7 +27,7 @@ const TEXTO_MAXIMO = 4000;      // caracteres por valor
 const RESPOSTA_MAXIMA = 2_000_000; // bytes aproximados por resposta
 
 // ---------------------------------------------------------------- o que fica escondido
-const TABELAS_PROIBIDAS = new Set(['session', 'whatsapp_auth', 'senha_resets']);
+const TABELAS_PROIBIDAS = new Set(['session', 'whatsapp_auth', 'senha_resets', 'login_social']);
 const COLUNAS_PROIBIDAS = { users: ['name', 'email', 'whatsapp'], perfil_historico: ['user_nome'], emails_enviados: ['para'], chamados: ['navegador'] };
 const NOME_SENSIVEL = /(password|senha|hash|token|secret|segredo|^sess$|^sid$|e_?mail|whatsapp|telefone|celular|^cpf|^ip$|api_?key|credencia)/i;
 const TIPOS_PROIBIDOS = new Set(['bytea']);
