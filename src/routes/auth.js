@@ -9,12 +9,14 @@ const CE = require('../confirmarEmail');
 const DE = require('../duas-etapas');
 const perfil = require('../perfil');
 const layout = require('../layout');
+const social = require('../login-social');
 
 const router = express.Router();
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 // Só caminhos do próprio site. "/\\site" conta como outro site: o navegador lê a barra invertida como "//".
 const safeNext = (n) => (typeof n === 'string' && /^\/(?![\/\\])/.test(n) && !/[\u0000-\u001f]/.test(n) ? n : '/licitacoes');
 
+const SEM_SENHA = 'Você ainda não tem senha no LicitaOK. Crie uma em Minha conta.';
 const HASH_FALSO = bcrypt.hashSync(require('crypto').randomBytes(16).toString('hex'), 10);
 const cadastrosIp = rs.limitador(5, 60 * 60_000);      // 5 cadastros por hora por IP
 const codigosUsuario = rs.limitador(10, 15 * 60_000);   // 10 códigos de verificação por 15 minutos por usuário
@@ -31,6 +33,16 @@ async function abrirSessao(req, res, next, u, destino) {
     if (err) return next(err);
     req.session.userId = u.id;
     res.redirect(destino ? safeNext(destino) : layout.telaInicial(u, req)); // sem destino: a tela inicial escolhida pela pessoa
+  });
+}
+
+// Depois de saber quem é a pessoa (senha ou login social): pede o código, se a verificação em duas etapas estiver ligada, ou entra.
+async function entrar(req, res, next, u, destino) {
+  if (!u.totp_segredo) return abrirSessao(req, res, next, u, destino);
+  req.session.regenerate((err) => {
+    if (err) return next(err);
+    req.session.duasEtapas = DE.pendente(u, destino ? safeNext(destino) : '');
+    res.redirect('/login/codigo');
   });
 }
 
@@ -56,14 +68,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       return res.status(403).render('confirmar-email', { para: u.email, token: null, falhou: !env.ok });
     }
     req.resetLoginLimiter();
-    if (u.totp_segredo) {
-      return req.session.regenerate((err) => {
-        if (err) return next(err);
-        req.session.duasEtapas = DE.pendente(u, req.body.next ? safeNext(req.body.next) : '');
-        res.redirect('/login/codigo');
-      });
-    }
-    await abrirSessao(req, res, next, u, req.body.next);
+    await entrar(req, res, next, u, req.body.next);
   } catch (e) { next(e); }
 });
 
@@ -104,7 +109,9 @@ router.post('/confirmar-email', async (req, res, next) => {
 
 router.get('/cadastro', (req, res) => {
   if (!config.allowSignup) return res.status(403).render('erro', { titulo: 'Cadastro fechado', mensagem: 'Novos cadastros de empresas estão desativados. Fale com o administrador da plataforma.' });
-  res.render('cadastro', { erro: null, v: {} });
+  if (req.query.senha) delete req.session.socialNovo; // "prefiro usar e-mail e senha"
+  const s = social.cadastroPendente(req);
+  res.render('cadastro', { erro: null, v: s ? { nome: s.nome, email: s.email, social: s } : {} });
 });
 
 // Cadastro de nova empresa: quem cadastra vira o ADMINISTRADOR (único) da empresa.
@@ -118,7 +125,11 @@ router.post('/cadastro', async (req, res, next) => {
     email: String(req.body.email || '').trim().toLowerCase(),
     licitante: require('../licitante').prefsDoForm(req.body),
   };
+  // Quem veio do Google, Apple ou LinkedIn: o e-mail é o que o provedor confirmou (não o do formulário) e não há senha.
+  const s = social.cadastroPendente(req);
+  if (s) { v.email = s.email; v.social = s; }
   const senha = String(req.body.senha || '');
+  if (req.body.social && !s) return res.status(400).render('cadastro', { erro: 'O prazo para completar o cadastro acabou. Entre de novo com a sua conta ou crie uma senha abaixo.', v });
   let erro = null;
   if (!v.empresa || !v.nome) erro = 'Preencha o nome da empresa e o seu nome.';
   const cnpjs = perfil.extrairCnpjs(v.cnpjs);
@@ -126,12 +137,12 @@ router.post('/cadastro', async (req, res, next) => {
   if (!erro && !cnpjs.length) erro = 'Informe pelo menos um CNPJ que participará das licitações.';
   else if (!erro && invalidos.length) erro = `CNPJ inválido: ${invalidos.map(perfil.formatarCnpj).join(', ')}`;
   else if (!emailOk(v.email)) erro = 'E-mail inválido.';
-  else if (rs.erroSenha(senha, v.email)) erro = rs.erroSenha(senha, v.email);
-  else if (senha !== req.body.senha2) erro = 'As senhas não conferem.';
+  else if (!s && rs.erroSenha(senha, v.email)) erro = rs.erroSenha(senha, v.email);
+  else if (!s && senha !== req.body.senha2) erro = 'As senhas não conferem.';
   if (erro) return res.status(400).render('cadastro', { erro, v });
   if (!cadastrosIp(req.ip)) return res.status(429).render('cadastro', { erro: 'Muitos cadastros deste computador. Tente de novo em uma hora.', v });
   try {
-    const hash = await bcrypt.hash(senha, rs.BCRYPT_CUSTO);
+    const hash = s ? await social.senhaDesconhecida() : await bcrypt.hash(senha, rs.BCRYPT_CUSTO);
     let confirmado = false;
     const userId = await db.tx(async (c) => {
       const { rows: [{ n }] } = await c.query('SELECT count(*)::int AS n FROM users');
@@ -143,12 +154,13 @@ router.post('/cadastro', async (req, res, next) => {
       // O primeiro usuário da instalação também vira administrador da plataforma.
       // Os de PLATFORM_ADMIN_EMAILS só viram administradores ao entrar com o e-mail confirmado (POST /login).
       const plat = n === 0;
-      confirmado = plat; // instalação nova: o dono entra direto, antes de configurar o e-mail
+      confirmado = plat || !!s; // instalação nova: o dono entra direto, antes de configurar o e-mail
       const { rows: [u] } = await c.query(
-        `INSERT INTO users (company_id, name, email, password_hash, role, is_platform_admin, email_confirmado)
-         VALUES ($1, $2, $3, $4, 'admin', $5, $5) RETURNING id`,
-        [comp.id, v.nome, v.email, hash, plat],
+        `INSERT INTO users (company_id, name, email, password_hash, role, is_platform_admin, email_confirmado, sem_senha)
+         VALUES ($1, $2, $3, $4, 'admin', $5, $6, $7) RETURNING id`,
+        [comp.id, v.nome, v.email, hash, plat, confirmado, !!s],
       );
+      if (s && !await social.vincular(u.id, s, c)) throw Object.assign(new Error('identidade já vinculada'), { code: '23505' });
       // O administrador começa habilitado em todos os CNPJs informados no cadastro (ajustável em Minha conta).
       await c.query('INSERT INTO usuario_cnpjs (user_id, cnpj_id) SELECT $1, id FROM empresa_cnpjs WHERE company_id = $2', [u.id, comp.id]);
       return { userId: u.id, companyId: comp.id };
@@ -183,7 +195,8 @@ router.post('/cadastro', async (req, res, next) => {
 const usuarioCnpjs = require('../usuarioCnpjs');
 const renderConta = async (req, res, erro = null, status = 200) =>
   res.status(status).render('conta', { erro, cnpjs: await usuarioCnpjs.daEmpresa(req.user.company_id, req.user.id), formatarCnpj: perfil.formatarCnpj,
-    duasEtapas: (await db.query('SELECT totp_desde FROM users WHERE id = $1', [req.user.id])).rows[0].totp_desde });
+    vinculadas: await social.daPessoa(req.user.id),
+    ...(await db.query('SELECT totp_desde AS "duasEtapas", sem_senha AS "semSenha" FROM users WHERE id = $1', [req.user.id])).rows[0] });
 
 router.get('/conta', requireLogin, async (req, res, next) => {
   try { await renderConta(req, res); } catch (e) { next(e); }
@@ -243,10 +256,11 @@ router.post('/conta/layout', requireLogin, async (req, res, next) => {
 
 router.post('/conta/senha', requireLogin, async (req, res, next) => {
   try {
-    const { rows: [u] } = await db.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+    const { rows: [u] } = await db.query('SELECT password_hash, sem_senha FROM users WHERE id = $1', [req.user.id]);
     const nova = String(req.body.nova || '');
     let erro = null;
-    if (!(await bcrypt.compare(String(req.body.atual || ''), u.password_hash))) erro = 'Senha atual incorreta.';
+    if (u.sem_senha) erro = SEM_SENHA;
+    else if (!(await bcrypt.compare(String(req.body.atual || ''), u.password_hash))) erro = 'Senha atual incorreta.';
     else if (rs.erroSenha(nova, req.user.email)) erro = rs.erroSenha(nova, req.user.email);
     else if (nova !== req.body.nova2) erro = 'As senhas não conferem.';
     if (erro) return renderConta(req, res, erro, 400);
@@ -266,7 +280,8 @@ const telaDuasEtapas = async (req, res, { erro = null, reserva = null, status = 
 };
 const erroConfirmacao = async (req) => {
   if (!codigosUsuario(req.user.id)) return 'Muitas tentativas. Aguarde 15 minutos.';
-  const { rows: [u] } = await db.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+  const { rows: [u] } = await db.query('SELECT password_hash, sem_senha FROM users WHERE id = $1', [req.user.id]);
+  if (u.sem_senha) return SEM_SENHA;
   return (await bcrypt.compare(String(req.body.senha || ''), u.password_hash)) ? null : 'Senha atual incorreta.';
 };
 
@@ -299,3 +314,4 @@ router.post('/conta/duas-etapas/desligar', requireLogin, async (req, res, next) 
 });
 
 module.exports = router;
+Object.assign(module.exports, { entrar, safeNext });

@@ -1,0 +1,7 @@
+<%# Botões "Continuar com…": só os provedores configurados nos Secrets. %>
+<% if (loginSocial.length) { %>
+<div class="social-botoes">
+  <% for (const p of loginSocial) { %><a class="btn-social" href="/entrar/<%= p.id %><%= typeof next !== 'undefined' && next ? '?next=' + encodeURIComponent(next) : '' %>"><%- include('social-icone', { id: p.id }) %> Continuar com <%= p.nome %></a><% } %>
+</div>
+<p class="social-ou"><span>ou com e-mail e senha</span></p>
+<% } %>

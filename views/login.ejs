@@ -19,7 +19,9 @@
 <section class="lado-form"><span class="tema-canto"><%- include('partials/tema-botao') %></span><div>
   <h1>Bom te ver de novo.</h1>
   <p class="muted">Entre para ver as licitações compatíveis com os seus CNPJs.</p>
+  <% for (const f of flash) { %><div class="flash <%= f.tipo %>"><%= f.msg %></div><% } %>
   <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <%- include('partials/social-botoes', { next }) %>
   <form method="post" action="/login" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="next" value="<%= next %>">

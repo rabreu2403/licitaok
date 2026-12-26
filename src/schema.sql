@@ -1548,3 +1548,18 @@ ALTER TABLE documentos_empresa ADD COLUMN IF NOT EXISTS leitura_msg TEXT;
 
 -- Layout do app escolhido por cada usuário, separado para computador e celular (src/layout.js). NULL = padrão. (25/12/2026)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS layout JSONB;
+
+-- Entrar com Google, Apple e LinkedIn (src/login-social.js). sub = identificador fixo da pessoa no provedor. (26/12/2026)
+CREATE TABLE IF NOT EXISTS login_social (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provedor   TEXT NOT NULL,
+  sub        TEXT NOT NULL,
+  email      TEXT,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ultimo_uso TIMESTAMPTZ,
+  UNIQUE (provedor, sub)
+);
+CREATE INDEX IF NOT EXISTS login_social_user_idx ON login_social (user_id);
+-- true = a pessoa só entra pelo provedor; password_hash guarda uma senha aleatória que ninguém conhece.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sem_senha BOOLEAN NOT NULL DEFAULT false;

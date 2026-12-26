@@ -30,6 +30,13 @@ router.post('/esqueci-senha', semCache, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/** Pedido feito por quem já está logado e ainda não tem senha (Minha conta). false = passou do limite. */
+async function pedirPara(end, ip) {
+  if (!porEmail(end.toLowerCase())) return false;
+  await pedir(end.toLowerCase(), ip);
+  return true;
+}
+
 async function pedir(end, ip) {
   const { rows: [u] } = await db.query('SELECT id, name, email, active FROM users WHERE lower(email) = $1', [end]);
   await db.query("DELETE FROM senha_resets WHERE criado_em < now() - interval '2 days'");
@@ -95,7 +102,7 @@ router.post('/nova-senha', semCache, async (req, res, next) => {
       const { rowCount } = await c.query('UPDATE senha_resets SET usado_em = now() WHERE id = $1 AND usado_em IS NULL AND expira_em > now()', [r.id]);
       if (!rowCount) return false;
       await c.query('UPDATE senha_resets SET usado_em = now() WHERE user_id = $1 AND usado_em IS NULL', [r.user_id]);
-      await c.query('UPDATE users SET password_hash = $2, must_change_password = false, senha_temporaria_ate = NULL, email_confirmado = true WHERE id = $1', [r.user_id, hash]);
+      await c.query('UPDATE users SET password_hash = $2, must_change_password = false, senha_temporaria_ate = NULL, sem_senha = false, email_confirmado = true WHERE id = $1', [r.user_id, hash]);
       await c.query("DELETE FROM session WHERE (sess->>'userId')::int = $1", [r.user_id]); // encerra sessões abertas
       return true;
     });
@@ -109,3 +116,4 @@ router.post('/nova-senha', semCache, async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.pedirPara = pedirPara;

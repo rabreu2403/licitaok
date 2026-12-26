@@ -55,6 +55,7 @@ app.use('/static', express.static(PUBLICO, { maxAge: '1h',
   setHeaders: (res) => { if (res.req.query.v === VERSAO_ESTATICOS) res.set('Cache-Control', 'public, max-age=31536000, immutable'); } }));
 const marca = require('./marca');
 app.use(marca.router); // logo do tema claro/escuro (Plataforma > Aparência)
+app.post('/entrar/apple/retorno', require('./routes/social').ponteApple); // antes da sessão e do CSRF: ver o comentário lá
 app.use(session({
   store: new PgSession({ pool: db.pool, tableName: 'session' }),
   secret: config.sessionSecret,
@@ -65,7 +66,7 @@ app.use(session({
 }));
 const licitante = require('./licitante');
 const LICITANTE = { CLASSIFICACOES: licitante.CLASSIFICACOES, ESFERAS: licitante.ESFERAS, ADMINISTRACOES: licitante.ADMINISTRACOES, rotulo: licitante.rotulo, MODALIDADES: require('./sources/modalidades').MODALIDADES_FILTRO, LISTA_MODALIDADES: require('./sources/modalidades').LISTA_FILTRO };
-app.use((req, res, next) => { Object.assign(res.locals, fmt, { seloSituacao: require('./situacao-edital').selo, versaoEstaticos: VERSAO_ESTATICOS, allowSignup: config.allowSignup, LICITANTE }); next(); });
+app.use((req, res, next) => { Object.assign(res.locals, fmt, { seloSituacao: require('./situacao-edital').selo, versaoEstaticos: VERSAO_ESTATICOS, allowSignup: config.allowSignup, LICITANTE, loginSocial: require('./login-social').ativos() }); next(); });
 app.use(csrf);
 app.use(flashLocals);
 app.use(loadUser);
@@ -80,6 +81,7 @@ app.use((req, res, next) => { // layout escolhido pela pessoa (Minha conta > Lay
 });
 
 app.use(require('./routes/auth'));
+app.use(require('./routes/social').router);
 app.use(require('./routes/senha'));
 app.use(licitacoesRotas);
 app.use(require('./routes/empresa'));

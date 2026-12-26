@@ -127,7 +127,7 @@ router.post('/empresa/usuarios/:id/senha', requireCompanyAdmin, async (req, res,
     const u = await alvo(req);
     if (!u) return res.status(404).end();
     const senha = senhaTemporaria();
-    await db.query("UPDATE users SET password_hash=$2, must_change_password=true, senha_temporaria_ate=now() + interval '48 hours' WHERE id=$1", [u.id, await bcrypt.hash(senha, 10)]);
+    await db.query("UPDATE users SET password_hash=$2, must_change_password=true, sem_senha=false, senha_temporaria_ate=now() + interval '48 hours' WHERE id=$1", [u.id, await bcrypt.hash(senha, 10)]);
     await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1", [u.id]);
     const env = await require('../notificacoes').boasVindas({ nome: u.name, email: u.email, senha, empresa: req.user.company_name, por: req.user.name, nova: true });
     if (env.ok) flash(req, 'ok', `Nova senha temporária enviada por e-mail para ${u.email}.`);
@@ -165,9 +165,9 @@ router.post('/empresa/usuarios/:id/transferir', requireCompanyAdmin, async (req,
   try {
     const u = await alvo(req);
     if (!u || u.id === req.user.id) return res.redirect('/empresa/usuarios');
-    const { rows: [eu] } = await db.query('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
+    const { rows: [eu] } = await db.query('SELECT password_hash, sem_senha FROM users WHERE id=$1', [req.user.id]);
     if (!(await bcrypt.compare(String(req.body.senha || ''), eu.password_hash))) {
-      flash(req, 'erro', 'Senha incorreta. A administração não foi transferida.');
+      flash(req, 'erro', eu.sem_senha ? 'Você ainda não tem senha no LicitaOK. Crie uma em Minha conta e tente de novo.' : 'Senha incorreta. A administração não foi transferida.');
       return res.redirect('/empresa/usuarios');
     }
     if (!u.active) { flash(req, 'erro', 'Reative o usuário antes de torná-lo administrador.'); return res.redirect('/empresa/usuarios'); }

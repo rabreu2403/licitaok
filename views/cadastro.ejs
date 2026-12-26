@@ -4,6 +4,8 @@
   <p class="muted">Quem faz o cadastro será o <strong>administrador</strong> da empresa e poderá adicionar os demais usuários. Cada empresa tem um único administrador.</p>
   <p class="muted">A empresa começa no plano <strong>Grátis</strong>, para testar a plataforma. <a href="/planos">Ver planos</a></p>
   <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <% if (v.social) { %><div class="flash ok">Você entrou com <%= v.social.nomeProvedor %> (<%= v.social.email %>). Falta só cadastrar a empresa. <a href="/cadastro?senha=1">Prefiro usar e-mail e senha</a></div>
+  <% } else { %><%- include('partials/social-botoes') %><% } %>
   <form method="post" action="/cadastro" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <fieldset>
@@ -25,12 +27,17 @@
     <fieldset>
       <legend>Administrador</legend>
       <label>Seu nome <input name="nome" value="<%= v.nome || '' %>" required></label>
+      <% if (v.social) { %>
+      <input type="hidden" name="social" value="1">
+      <p>E-mail: <strong><%= v.social.email %></strong></p>
+      <% } else { %>
       <label>E-mail <input type="email" name="email" value="<%= v.email || '' %>" required autocomplete="username"></label>
       <div class="lado">
         <label>Senha <input type="password" name="senha" minlength="10" required autocomplete="new-password"></label>
         <label>Repita a senha <input type="password" name="senha2" minlength="10" required autocomplete="new-password"></label>
       </div>
       <small class="muted">Mínimo de 10 caracteres, com pelo menos 3 destes: letra minúscula, letra maiúscula, número e símbolo.</small>
+      <% } %>
     </fieldset>
     <button class="btn">Criar empresa</button>
   </form>
